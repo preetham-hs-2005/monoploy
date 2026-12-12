@@ -103,7 +103,9 @@ function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const [quitOpen, setQuitOpen] = useState(false);
+  const [quitMode, setQuitMode] = useState<"home" | "spectate" | null>(null);
+  const [quitPending, setQuitPending] = useState(false);
+  const leaveAfterQuit = useRef(false);
   const [portfolioId, setPortfolioId] = useState<string | null>(null);
   const [tradeModal, setTradeModal] = useState(false);
   const [tradePartner, setTradePartner] = useState("");
@@ -239,6 +241,13 @@ function App() {
   const purchaseSpace = room?.pendingSpace ?? active?.position ?? 0;
   const purchaseDeed = board[purchaseSpace];
   const roomCode = room?.code;
+  useEffect(() => {
+    if (!roomCode || !currentPlayer?.quit) return;
+    if (localStorage.getItem("monopoly-last-room") === roomCode) {
+      localStorage.removeItem("monopoly-last-room");
+    }
+    if (leaveAfterQuit.current) location.assign("/");
+  }, [currentPlayer?.quit, roomCode]);
   const accountUid = user?.uid;
   useEffect(() => {
     if (!accountUid || !roomCode) return;
@@ -320,11 +329,16 @@ function App() {
           acceptRoom(packet.room);
           setError("");
         }
-        if (packet.type === "error") setError(packet.message);
+        if (packet.type === "error") {
+          setError(packet.message);
+          leaveAfterQuit.current = false;
+          setQuitPending(false);
+        }
       };
       candidate.onclose = (event) => {
         if (stopped || ws !== candidate) return;
         setConnected(false);
+        setQuitPending(false);
         if (event.code === 4401) {
           setError(
             "Sign in to restore your account seat, or rejoin from the original guest browser.",
@@ -387,7 +401,9 @@ function App() {
     setSettingsTime(result.room.settings?.turnSeconds ?? 0);
     acceptRoom(result.room);
     setCode(result.room.code);
-    localStorage.setItem("monopoly-last-room", result.room.code);
+    if (!result.room.players.find((p) => p.id === result.selfId)?.quit) {
+      localStorage.setItem("monopoly-last-room", result.room.code);
+    }
     history.replaceState({}, "", `?room=${result.room.code}`);
   }
   async function createRoom() {
@@ -452,10 +468,10 @@ function App() {
         "propose_trade",
       ].includes(action)
     )
-      return;
+      return false;
     if (!socket.current || socket.current.readyState !== WebSocket.OPEN) {
       setError("Reconnecting to the table…");
-      return;
+      return false;
     }
     socket.current.send(
       JSON.stringify({
@@ -465,6 +481,7 @@ function App() {
         ...values,
       }),
     );
+    return true;
   }
   async function copyInvite() {
     const url = `${location.origin}${location.pathname}?room=${room?.code}`;
@@ -536,7 +553,9 @@ function App() {
         setSettingsTime(value.room.settings?.turnSeconds ?? 0);
         acceptRoom(value.room);
         setCode(value.room.code);
-        localStorage.setItem("monopoly-last-room", value.room.code);
+        if (!value.room.players.find((p: Player) => p.id === value.selfId)?.quit) {
+          localStorage.setItem("monopoly-last-room", value.room.code);
+        }
         setError("");
       } catch (error) {
         setError(
@@ -557,8 +576,8 @@ function App() {
     setPortfolioId(null);
     setSelectedSpace(null);
   };
-  const globalControlButtons = (
-    <>
+  const globalControls = (
+    <div className="global-controls">
       <button onClick={() => setRulesOpen(true)}>Rules</button>
       <button
         onClick={() => setDark(!dark)}
@@ -569,9 +588,8 @@ function App() {
       <button onClick={() => setAccountOpen(true)}>
         {user ? "Account & stats" : "Sign in"}
       </button>
-    </>
+    </div>
   );
-  const globalControls = <div className="global-controls">{globalControlButtons}</div>;
   const overlays = (
     <>
       {accountOpen && (
@@ -593,6 +611,7 @@ function App() {
           room={room}
           onClose={() => setPortfolioId(null)}
           canTrade={
+            !currentPlayer?.bankrupt &&
             room.currentPlayerId === playerId &&
             room.phase !== "moving" &&
             !room.pendingTrade
@@ -1123,7 +1142,13 @@ function App() {
       </main>
     );
 
-  const isMyTurn = active?.id === playerId;
+  const spectating = !!currentPlayer?.quit;
+  const canQuit = room.status === "playing" && !!currentPlayer && !currentPlayer.bankrupt;
+  const isMyTurn = !spectating && active?.id === playerId;
+  const openQuit = (mode: "home" | "spectate") => {
+    setError("");
+    setQuitMode(mode);
+  };
   const auction = room.phase === "auction" ? room.auction : null;
   const latestLogMatches = !!room.lastAction && room.log.at(-1) === room.lastAction;
   const previousLog = latestLogMatches ? room.log.slice(-21, -1) : room.log.slice(-20);
@@ -1132,14 +1157,21 @@ function App() {
       className={`game-shell ${expanded ? "board-focused" : ""} ${motionBusy ? "game-in-motion" : ""}`}
     >
       {overlays}
-      {quitOpen && room.status === "playing" && currentPlayer && !currentPlayer.bankrupt && (
-        <Modal title="Quit this game?" onClose={() => setQuitOpen(false)} className="quit-dialog">
-          <p>Your cash and assets go to the Bank. If two or more players remain, the Bank auctions your deeds. You give up your seat for this match.</p>
+      {quitMode && canQuit && (
+        <Modal title={quitMode === "spectate" ? "Quit and spectate?" : "Quit this game?"} onClose={() => { if (!quitPending) setQuitMode(null); }} className="quit-dialog">
+          <p>Your assets go to the Bank. {quitMode === "spectate" ? "You can keep watching the match." : "You’ll return to the home screen."}</p>
           {moving && <p className="muted">You can quit as soon as the pawn stops moving.</p>}
           {error && <p className="error-banner" role="alert">{error}</p>}
           <div className="modal-actions">
-            <button className="secondary-action" onClick={() => setQuitOpen(false)}>Keep playing</button>
-            <button className="quit-confirm-button" disabled={!connected || moving} onClick={() => send("quit_game")}>Quit game</button>
+            <button className="secondary-action" disabled={quitPending} onClick={() => setQuitMode(null)}>Keep playing</button>
+            <button className="quit-confirm-button" disabled={!connected || moving || quitPending} onClick={() => {
+              if (send("quit_game")) {
+                leaveAfterQuit.current = quitMode === "home";
+                setQuitPending(true);
+              }
+            }}>
+              {quitPending ? "Leaving…" : quitMode === "spectate" ? "Quit & spectate" : "Quit game"}
+            </button>
           </div>
         </Modal>
       )}
@@ -1196,16 +1228,20 @@ function App() {
             </div>
           </section>
           <nav className="table-shortcuts" aria-label="Table tools">
-            <button type="button" disabled={moving} onClick={() => setPortfolioId(playerId)}>
-              My properties
-            </button>
-            <button
-              type="button"
-              disabled={moving || !["roll", "end", "debt"].includes(room.phase) || !!room.pendingTrade || currentPlayer?.bankrupt}
-              onClick={() => openTrade()}
-            >
-              Make a trade
-            </button>
+            {!spectating && (
+              <>
+                <button type="button" disabled={moving} onClick={() => setPortfolioId(playerId)}>
+                  My properties
+                </button>
+                <button
+                  type="button"
+                  disabled={moving || !["roll", "end", "debt"].includes(room.phase) || !!room.pendingTrade || currentPlayer?.bankrupt}
+                  onClick={() => openTrade()}
+                >
+                  Make a trade
+                </button>
+              </>
+            )}
             <a href="#table-activity">Activity</a>
           </nav>
           <div className="table-invite">
@@ -1214,6 +1250,18 @@ function App() {
             </button>
             <small>Room {room.code}</small>
           </div>
+          {canQuit && (
+            <div className="quit-options">
+              <button type="button" className="secondary-action" onClick={() => openQuit("home")}>Quit game</button>
+              <button type="button" className="secondary-action" onClick={() => openQuit("spectate")}>Quit &amp; spectate</button>
+            </div>
+          )}
+          {spectating && (
+            <div className="quit-options">
+              <span role="status">Spectating</span>
+              <a className="secondary-action" href="/">Back to home</a>
+            </div>
+          )}
         </aside>
         <div className="board-column">
           <div
@@ -1348,15 +1396,7 @@ function App() {
           }}
         >
           <summary aria-label="Game menu"><span aria-hidden="true" /></summary>
-          <div className="global-controls">
-            {globalControlButtons}
-            {room.status === "playing" && currentPlayer && !currentPlayer.bankrupt && (
-              <button className="quit-menu-button" onClick={() => {
-                setError("");
-                setQuitOpen(true);
-              }}>Quit game</button>
-            )}
-          </div>
+          {globalControls}
         </details>
         <aside className="action-rail" aria-label="Turn controls and table activity">
           <div className="board-size-controls" role="group" aria-label="Board size">
@@ -1383,25 +1423,14 @@ function App() {
           </div>
           {!connected && (
             <div className="connection-banner" role="status">
-              Your seat is reserved. {error || "Connecting to your table…"}{" "}
-              <button onClick={() => void joinRoom(room.code)}>Rejoin table</button>
+              {spectating ? "Spectator mode." : "Your seat is reserved."} {error || "Connecting to your table…"}{" "}
+              <button onClick={() => void joinRoom(room.code)}>{spectating ? "Reconnect" : "Rejoin table"}</button>
             </div>
           )}
           {error && connected && (
             <div className="error-banner" role="alert">
               {error}
             </div>
-          )}
-          {currentPlayer?.quit && (
-            <section className="action-panel quit-result" aria-label="You left the game">
-              <strong>You left the game</strong>
-              <p>Your assets are back with the Bank.</p>
-              <a href="/" onClick={() => {
-                if (localStorage.getItem("monopoly-last-room") === room.code) {
-                  localStorage.removeItem("monopoly-last-room");
-                }
-              }}>Back to home →</a>
-            </section>
           )}
           {isMyTurn && (room.phase === "end" || (room.phase === "roll" && active?.jailed)) && (
             <div className="turn-card">
@@ -1592,6 +1621,7 @@ function BoardTile({
   const owner = players.find((p) => p.id === owned[String(index)]);
   const color = GROUP_COLORS[space.group || ""] || space.color || "#e5dfcf";
   const { row, col } = gridPosition(index);
+  const side = corner ? undefined : row === 1 ? "top" : row === 11 ? "bottom" : col === 1 ? "left" : "right";
   const property = ["company", "railroad", "utility"].includes(space.type);
   return (
     <button
@@ -1604,7 +1634,9 @@ function BoardTile({
           gridColumn: col,
         } as React.CSSProperties
       }
+      data-edge={side}
       onClick={onSelect}
+      title={owner ? `${space.name} · ${owner.name}` : space.name}
       aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}`}
       aria-pressed={selected}
     >
@@ -1635,6 +1667,7 @@ function BoardTile({
       {owner && (
         <span
           className="ownership-strip"
+          aria-hidden="true"
           style={
             {
               "--owner-color":
@@ -1642,13 +1675,7 @@ function BoardTile({
                 PLAYER_COLORS[players.indexOf(owner) % PLAYER_COLORS.length],
             } as React.CSSProperties
           }
-          title={`Owned by ${owner.name}`}
-        >
-          <span className="ownership-label">
-            <i>{players.indexOf(owner) + 1}</i>
-            {owner.name}
-          </span>
-        </span>
+        />
       )}
     </button>
   );

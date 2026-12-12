@@ -555,7 +555,7 @@ export function AuctionPanel({ auction, space, players, player, connected, now, 
   const step = (delta: number) => setDraft(String(Math.min(max, Math.max(min, amount + delta))));
 
   return (
-    <section className="auction-panel" aria-label={`Auction for ${space.name}`}>
+    <section className={`auction-panel ${player?.quit ? "auction-spectating" : ""}`} aria-label={`Auction for ${space.name}`}>
       <div className="auction-heading">
         <div><span>Property auction</span><h2>{space.name}</h2></div>
         <b className="auction-seconds">{Math.ceil(remaining)}s</b>
@@ -566,7 +566,7 @@ export function AuctionPanel({ auction, space, players, player, connected, now, 
         <strong>{cashLabel(leader ? auction.highBid : auction.openingBid)}</strong>
         <small>{leader ? `${leader.token} ${leader.name} is leading` : "Waiting for the first bid"}</small>
       </div>
-      <form className="auction-bidding" onSubmit={(event) => {
+      {!player?.quit && <form className="auction-bidding" onSubmit={(event) => {
         event.preventDefault();
         if (canBid && Number.isInteger(amount) && amount >= min && amount <= max) onBid(amount);
       }}>
@@ -587,7 +587,7 @@ export function AuctionPanel({ auction, space, players, player, connected, now, 
             Pass
           </button>
         </div>
-      </form>
+      </form>}
       <p className="auction-note">
         {remaining <= 0 ? "Closing auction…" : leading ? "You’re the highest bidder." : !inAuction ? "Watching the auction." : max < min ? "Your cash is below the minimum bid." : `Available cash ${cashLabel(max)}`}
       </p>

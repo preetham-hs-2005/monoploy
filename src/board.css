@@ -174,10 +174,10 @@
 }
 .table-invite {
   display: grid;
-  justify-items: start;
   gap: 6px;
 }
 .table-invite .subtle-button {
+  justify-self: start;
   font-size: 11px;
 }
 .table-invite small {
@@ -296,22 +296,76 @@
   text-align: center;
 }
 .property-tile {
+  --group-band: 0px;
+  --owner-band: 0px;
   background: color-mix(in srgb, var(--tile-color) 15%, #fffdf5);
+}
+.property-tile:has(.tile-band) {
+  --group-band: clamp(3px, .85cqw, 9px);
+}
+.property-tile:has(.ownership-strip) {
+  --owner-band: clamp(3px, .74cqw, 7px);
+}
+.property-tile[data-edge="top"] {
+  --tile-top: var(--group-band);
+  --tile-bottom: var(--owner-band);
+}
+.property-tile[data-edge="right"] {
+  --tile-right: var(--group-band);
+  --tile-left: var(--owner-band);
+}
+.property-tile[data-edge="bottom"] {
+  --tile-bottom: var(--group-band);
+  --tile-top: var(--owner-band);
+}
+.property-tile[data-edge="left"] {
+  --tile-left: var(--group-band);
+  --tile-right: var(--owner-band);
 }
 .tile-content {
   transform: none;
-  gap: clamp(1px, 0.46cqw, 3px);
-  padding: clamp(7px, 1.42cqw, 13px) 2px clamp(2px, 0.65cqw, 5px);
-  justify-content: center;
+  gap: clamp(1px, .35cqw, 3px);
+  padding:
+    calc(2px + var(--tile-top, 0px))
+    calc(2px + var(--tile-right, 0px))
+    calc(2px + var(--tile-bottom, 0px))
+    calc(2px + var(--tile-left, 0px));
 }
-.tile:has(.ownership-strip) .tile-content {
-  padding-bottom: clamp(9px, 2cqw, 15px);
+.tile-band,
+.ownership-strip {
+  position: absolute;
+  inset: auto;
+  pointer-events: none;
 }
 .tile-band {
-  height: clamp(6px, 1.35cqw, 14px);
+  --band-width: var(--group-band);
   background: var(--tile-color);
-  border-bottom: 1px solid #00000018;
-  z-index: 1;
+}
+.ownership-strip {
+  --band-width: var(--owner-band);
+  background: var(--owner-color);
+}
+.tile[data-edge="top"] .tile-band,
+.tile[data-edge="bottom"] .ownership-strip {
+  inset: 0 0 auto;
+  height: var(--band-width);
+}
+.tile[data-edge="bottom"] .tile-band,
+.tile[data-edge="top"] .ownership-strip {
+  inset: auto 0 0;
+  height: var(--band-width);
+}
+.tile[data-edge="left"] .tile-band,
+.tile[data-edge="right"] .ownership-strip {
+  inset: 0 auto 0 0;
+  width: var(--band-width);
+  height: auto;
+}
+.tile[data-edge="right"] .tile-band,
+.tile[data-edge="left"] .ownership-strip {
+  inset: 0 0 0 auto;
+  width: var(--band-width);
+  height: auto;
 }
 .tile-name {
   font-size: clamp(9px, 1.6cqw, 14px);
@@ -365,63 +419,16 @@
 .active-tile {
   box-shadow: inset 0 0 0 3px #e7b635;
 }
-.ownership-strip {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 5px;
-  background: var(--owner-color);
-  pointer-events: none;
-}
-.ownership-label {
-  position: absolute;
-  bottom: 5px;
-  left: 2px;
-  right: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  background: #fffefaed;
-  padding: 2px 1px;
-  font:
-    800 clamp(7px, 0.9cqw, 11px)/1 "DM Sans",
-    sans-serif;
+.tile-buildings,
+.tile-mortgage {
+  font: 700 clamp(6px, 1cqw, 10px)/1 "DM Mono", monospace;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: #242d24;
-  border-radius: 3px 3px 0 0;
-}
-.ownership-label i {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 13px;
-  height: 13px;
-  background: var(--owner-color);
-  color: white;
-  border-radius: 50%;
-  font-style: normal;
-  text-shadow: 0 1px 2px #0006;
 }
 .tile-buildings {
-  color: #196c40;
-  font-size: 9px;
-  font-weight: 800;
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  background: #ffffffbc;
+  color: var(--accent);
 }
 .tile-mortgage {
-  font:
-    600 6px "DM Mono",
-    monospace;
-  color: #a34540;
+  color: var(--muted);
 }
 .mortgaged-tile {
   background-image: repeating-linear-gradient(
@@ -498,6 +505,9 @@
   color: var(--ink);
   text-align: left;
   overflow: auto;
+}
+.auction-panel.auction-spectating {
+  grid-template-rows: auto auto 1fr auto;
 }
 .auction-heading {
   display: flex;
@@ -1117,6 +1127,11 @@
     transform: scale(1);
   }
 }
+@container (max-width: 700px) {
+  .property-tile:has(.tile-buildings, .tile-mortgage) .tile-mark {
+    display: none;
+  }
+}
 @container (max-width: 565px) {
   .property-tile .tile-mark {
     display: none;
@@ -1181,7 +1196,6 @@
   }
   .tile-content {
     gap: 1px;
-    padding: 5px 1px 8px;
   }
   .tile-name,
   .special-name {
@@ -1198,9 +1212,6 @@
   .tile-mark,
   .special-icon {
     font-size: clamp(8px, 1.8cqw, 15px);
-  }
-  .tile-band {
-    height: clamp(5px, 1.4cqw, 11px);
   }
   .center-title {
     font-size: clamp(22px, 5.7cqw, 44px);
