@@ -1,0 +1,120 @@
+import time
+import asyncio
+import unittest
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+from . import main as game
+
+class SessionFeatures(unittest.TestCase):
+    def setUp(self):
+        self.save = patch.object(game, 'save_rooms').start()
+        self.stats = patch.object(game.accounts, 'increment').start()
+        patch.object(game.accounts, 'verify', side_effect=lambda token: token).start()
+        self.client = TestClient(game.app)
+        self.host = {'playerId': 'host', 'seatKey': 'h'*32, 'name': 'Host'}
+        self.guest = {'playerId': 'guest', 'seatKey': 'g'*32, 'name': 'Guest'}
+        self.code = self.client.post('/api/rooms', json=self.host, headers={'Authorization': 'Bearer account-a'}).json()['room']['code']
+        self.client.post(f'/api/rooms/{self.code}/join', json=self.guest)
+        self.room = game.rooms[self.code]
+    def tearDown(self):
+        patch.stopall()
+        game.rooms.pop(self.code, None)
+    def test_account_recovers_same_seat_across_devices(self):
+        response = self.client.post(f'/api/rooms/{self.code}/join', json={**self.host, 'playerId':'new-device','seatKey':'x'*32}, headers={'Authorization':'Bearer account-a'})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()['selfId'],'host')
+        self.assertEqual(len(response.json()['room']['players']),2)
+        denied=self.client.post(f'/api/rooms/{self.code}/join',json=self.host)
+        self.assertEqual(denied.status_code,403)
+        self.assertNotIn('_seatAccounts',response.json()['room'])
+    def test_lobby_names_colors_and_host_settings(self):
+        game.execute(self.room,'host',{'action':'rename','name':'Race Fan'})
+        self.assertEqual(self.room['players'][0]['name'],'Race Fan')
+        game.execute(self.room,'host',{'action':'choose_color','color':game.PAWN_COLORS[4]})
+        with self.assertRaises(ValueError):game.execute(self.room,'guest',{'action':'choose_color','color':game.PAWN_COLORS[4]})
+        with self.assertRaises(ValueError):game.execute(self.room,'guest',{'action':'settings','startingCash':2500,'turnSeconds':30})
+        game.execute(self.room,'host',{'action':'settings','startingCash':2500,'turnSeconds':30})
+        game.execute(self.room,'host',{'action':'start'})
+        self.assertEqual([p['cash'] for p in self.room['players']],[2500,2500])
+        self.assertAlmostEqual(self.room['turnDeadline']-time.time(),30,delta=2)
+        with self.assertRaises(ValueError):game.execute(self.room,'host',{'action':'rename','name':'Midgame'})
+    def test_landing_is_hidden_until_pawn_arrives(self):
+        game.execute(self.room,'host',{'action':'start'})
+        with patch.object(game.random,'randint',side_effect=[1,2]):game.execute(self.room,'host',{'action':'roll'})
+        public=game.public_room(self.room,'host')
+        self.assertEqual(public['phase'],'moving')
+        self.assertNotIn('Starbucks',public['lastAction'])
+        self.assertNotIn('Starbucks',' '.join(public['log']))
+        self.assertIsNone(public['pendingSpace'])
+        self.assertEqual(public['lastEvent']['path'],[1,2,3])
+        with self.assertRaises(ValueError):game.execute(self.room,'host',{'action':'buy'})
+        self.room['_revealAt']=time.time()-1
+        self.assertEqual(game.public_room(self.room,'host')['phase'],'buy')
+        game.execute(self.room,'host',{'action':'buy'})
+        self.assertEqual(self.room['owned']['3'],'host')
+        self.assertTrue(any(call.kwargs.get('propertiesBought')==1 for call in self.stats.call_args_list))
+    def test_private_and_shared_trade_details(self):
+        game.execute(self.room,'host',{'action':'start'})
+        self.room['owned']={'1':'host','6':'guest'}
+        self.room['players'][0]['properties']=[1]
+        self.room['players'][1]['properties']=[6]
+        self.room['currentPlayerId']='guest'
+        offer={'action':'propose_trade','targetId':'guest','offerCash':75,'requestCash':0,'offerProperties':[1,1],'requestProperties':[6],'shared':False}
+        game.execute(self.room,'host',offer)
+        self.assertEqual(game.public_room(self.room,'host')['pendingTrade']['offerProperties'],[1])
+        self.assertTrue(game.public_room(self.room,'spectator')['pendingTrade']['private'])
+        self.assertNotIn('offerCash',game.public_room(self.room,'spectator')['pendingTrade'])
+        game.execute(self.room,'guest',{'action':'accept_trade'})
+        self.assertEqual(self.room['owned'],{'1':'guest','6':'host'})
+        self.assertEqual([p['cash'] for p in self.room['players']],[1425,1575])
+        self.assertTrue(game.public_room(self.room,'spectator')['deals'][0]['private'])
+        with self.assertRaises(ValueError):game.execute(self.room,'guest',{'action':'accept_trade'})
+    def test_disconnect_is_per_player_and_same_account_can_reconnect(self):
+        with self.client.websocket_connect(f'/ws/{self.code}') as host:
+            host.send_json({'type':'authenticate','playerId':'host','idToken':'account-a'})
+            self.assertTrue(host.receive_json()['room']['players'][0]['connected'])
+            with self.client.websocket_connect(f'/ws/{self.code}') as guest:
+                guest.send_json({'type':'authenticate','playerId':'guest','seatKey':'g'*32})
+                guest.receive_json()
+                host.receive_json()
+            packet=host.receive_json()['room']
+            self.assertTrue(packet['players'][0]['connected'])
+            self.assertFalse(packet['players'][1]['connected'])
+        self.assertFalse(self.room['players'][0]['connected'])
+    def test_winner_stat_is_not_duplicated(self):
+        self.room['players'][1]['bankrupt']=True
+        game.finish_if_one_left(self.room)
+        game.finish_if_one_left(self.room)
+        wins=[c for c in self.stats.call_args_list if c.kwargs.get('wins')]
+        self.assertEqual(len(wins),1)
+    def test_expired_turn_is_advanced_by_server(self):
+        game.execute(self.room,'host',{'action':'settings','startingCash':1500,'turnSeconds':30})
+        game.execute(self.room,'host',{'action':'start'})
+        self.room['players'][0]['connected']=True
+        self.room['phase']='end'
+        self.room['turnDeadline']=time.time()-2
+        async def run_clock():
+            task=asyncio.create_task(game.room_clock())
+            await asyncio.sleep(1.2)
+            task.cancel()
+            try:await task
+            except asyncio.CancelledError:pass
+        asyncio.run(run_clock())
+        self.assertEqual(self.room['currentPlayerId'],'guest')
+        self.assertEqual(self.room['phase'],'roll')
+    def test_empty_table_pauses_instead_of_playing_without_people(self):
+        game.execute(self.room,'host',{'action':'settings','startingCash':1500,'turnSeconds':30})
+        game.execute(self.room,'host',{'action':'start'})
+        self.room['turnDeadline']=time.time()-2
+        async def run_clock():
+            task=asyncio.create_task(game.room_clock())
+            await asyncio.sleep(1.2)
+            task.cancel()
+            try:await task
+            except asyncio.CancelledError:pass
+        asyncio.run(run_clock())
+        self.assertEqual(self.room['phase'],'roll')
+        self.assertIsNone(self.room['dice'])
+        self.assertIn('_clockPausedAt',self.room)
+
+if __name__=='__main__':unittest.main()

@@ -1,0 +1,131 @@
+import type { GameEvent } from "./gameMotion";
+export type Space = {
+  name: string;
+  type: string;
+  group?: string;
+  price?: number;
+  color?: string;
+  icon?: string;
+};
+export type Player = {
+  id: string;
+  name: string;
+  token: string;
+  cash: number;
+  position: number;
+  properties: number[];
+  connected: boolean;
+  color?: string;
+  account?: boolean;
+  jailed?: boolean;
+  jailTurns?: number;
+  getOutCards?: number;
+  bankrupt?: boolean;
+};
+export type Trade = {
+  fromId: string;
+  toId: string;
+  offerCash: number;
+  requestCash: number;
+  offerProperties: number[];
+  requestProperties: number[];
+  shared?: boolean;
+  private?: boolean;
+  status?: string;
+};
+export type Debt = {
+  payerId: string;
+  creditorId?: string | null;
+  amount: number;
+  reason: string;
+};
+export type ThemeId = "companies" | "f1" | "places";
+export const THEMES: {
+  id: ThemeId;
+  name: string;
+  title: string;
+  description: string;
+  icon: string;
+  singular: string;
+  plural: string;
+}[] = [
+  {
+    id: "companies",
+    name: "Companies",
+    title: "WORLD TOUR",
+    description: "Global brands. Big deals.",
+    icon: "◆",
+    singular: "company",
+    plural: "companies",
+  },
+  {
+    id: "f1",
+    name: "F1 Circuits",
+    title: "GRAND PRIX",
+    description: "Own the circuits. Rule the grid.",
+    icon: "🏁",
+    singular: "circuit",
+    plural: "circuits",
+  },
+  {
+    id: "places",
+    name: "World Places",
+    title: "WORLD ATLAS",
+    description: "Great cities. Your next destination.",
+    icon: "🌍",
+    singular: "place",
+    plural: "places",
+  },
+];
+export const GROUP_COLORS: Record<string, string> = {
+  brown: "#995137",
+  "light-blue": "#27b7e0",
+  pink: "#e747a3",
+  orange: "#f18b24",
+  red: "#e3474e",
+  yellow: "#f2c327",
+  green: "#21a575",
+  "dark-blue": "#4369da",
+};
+export type Room = {
+  theme?: ThemeId;
+  settings?: { startingCash: number; turnSeconds: number };
+  turnDeadline?: number | null;
+  revealAt?: number;
+  deals?: Trade[];
+  lastEvent?: GameEvent;
+  pendingSpace?: number | null;
+  code: string;
+  status: "lobby" | "playing" | "finished";
+  hostId: string;
+  players: Player[];
+  turn: number;
+  phase: string;
+  currentPlayerId?: string | null;
+  dice?: number[] | null;
+  lastAction?: string;
+  auction?: {
+    space: number;
+    highBid: number;
+    highBidder?: string;
+    bidders: string[];
+  } | null;
+  pendingTrade?: Trade | null;
+  debt?: Debt | null;
+  log: string[];
+  owned?: Record<string, string>;
+  buildings?: Record<string, number>;
+  mortgaged?: number[];
+  board?: Space[];
+};
+
+export type Profile = {
+  stats: {
+    gamesPlayed: number;
+    wins: number;
+    propertiesBought: number;
+    rentCollected: number;
+    turnsPlayed: number;
+  };
+  matches: { code: string; name: string; status: string; theme: string }[];
+};

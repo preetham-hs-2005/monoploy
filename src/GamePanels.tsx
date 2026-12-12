@@ -1,0 +1,461 @@
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { GROUP_COLORS } from "./types";
+import type { Player, Room, Trade } from "./types";
+export function Modal({
+  title,
+  onClose,
+  children,
+  wide = false,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  const box = useRef<HTMLElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const handle = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close.current();
+      if (e.key === "Tab") {
+        const nodes = box.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled),input,select,a[href],[tabindex="0"]',
+        );
+        if (!nodes?.length) return;
+        const first = nodes[0],
+          last = nodes[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", handle);
+    box.current?.focus();
+    return () => {
+      document.removeEventListener("keydown", handle);
+      previous?.focus();
+    };
+  }, []);
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <section
+        ref={box}
+        tabIndex={-1}
+        className={`app-modal ${wide ? "wide-modal" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          className="modal-close"
+          onClick={onClose}
+          aria-label="Close dialog"
+        >
+          ×
+        </button>
+        <h2>{title}</h2>
+        {children}
+      </section>
+    </div>
+  );
+}
+export function Rules({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title="Monopoly rules" onClose={onClose}>
+      <p className="muted">
+        A quick reference for the table. Starting money and the turn timer
+        follow this room’s lobby settings.
+      </p>
+      {[
+        [
+          "Your turn",
+          "Roll two dice, move clockwise and resolve the space. Passing GO earns $200. Doubles give another roll; three doubles send you to Jail.",
+        ],
+        [
+          "Buying & auctions",
+          "Buy an unowned property at its printed price, or decline to start an auction. The player who declined can still bid.",
+        ],
+        [
+          "Rent & color sets",
+          "Pay the owner rent unless the property is mortgaged. Complete a color group to build. Unimproved complete groups charge double base rent under Classic rules.",
+        ],
+        [
+          "Houses & hotels",
+          "Build evenly across a complete color group. Four houses on every property are needed before hotels. The bank has 32 houses and 12 hotels. Sell evenly at half the building cost.",
+        ],
+        [
+          "Mortgages",
+          "Sell all buildings in a color group before mortgaging it. A mortgage raises half the printed price. Unmortgaging costs the mortgage plus 10% interest.",
+        ],
+        [
+          "Jail",
+          "Pay $50 before rolling, use a Get Out of Jail Free card, or try for doubles. After the third unsuccessful roll you must pay and move. Jail doubles do not grant another roll.",
+        ],
+        [
+          "Trading",
+          "Offer cash and undeveloped properties. The recipient must accept. There are no loans or future payment promises. Private offers are visible only to the two participants.",
+        ],
+        [
+          "Debt & bankruptcy",
+          "Raise cash by selling buildings, mortgaging or trading. If you cannot pay, declare bankruptcy. The last solvent player wins.",
+        ],
+        [
+          "Free Parking & taxes",
+          "Free Parking awards no cash. Income Tax is $200 and Luxury Tax is $100. Tax and card payments go to the bank.",
+        ],
+        [
+          "Timer & reconnects",
+          "The server runs the turn timer. At expiry it rolls, auctions an unbought property, passes an auction bid or ends a resolved turn. Debt resolution is not timed. A disconnected player keeps their seat. Sign in to recover it on another device.",
+        ],
+      ].map(([title, body]) => (
+        <section className="rule-entry" key={title}>
+          <h3>{title}</h3>
+          <p>{body}</p>
+        </section>
+      ))}
+      <p className="rules-limit">
+        This build still uses shortened card decks and simplified bankruptcy and
+        auction handling. The official Classic rulebook is the reference for the
+        full game.
+      </p>
+      <a
+        href="https://instructions.hasbro.com/en-in/instruction/monopoly-game"
+        target="_blank"
+        rel="noreferrer"
+      >
+        Open the official Hasbro rulebook ↗
+      </a>
+    </Modal>
+  );
+}
+export function Portfolio({
+  player,
+  room,
+  onClose,
+  onTrade,
+  canTrade,
+}: {
+  canTrade: boolean;
+  player: Player;
+  room: Room;
+  onClose: () => void;
+  onTrade: () => void;
+}) {
+  const indices = Object.keys(room.owned || {})
+    .map(Number)
+    .filter((i) => room.owned?.[String(i)] === player.id);
+  const worth =
+    player.cash +
+    indices.reduce((sum, i) => sum + (room.board?.[i].price || 0), 0);
+  return (
+    <Modal
+      title={`${player.token} ${player.name}’s portfolio`}
+      onClose={onClose}
+    >
+      <div className="portfolio-summary">
+        <div>
+          <small>Cash</small>
+          <b>${player.cash.toLocaleString()}</b>
+        </div>
+        <div>
+          <small>Properties</small>
+          <b>{indices.length}</b>
+        </div>
+        <div>
+          <small>Cash + deed value</small>
+          <b>${worth.toLocaleString()}</b>
+        </div>
+      </div>
+      <p className="muted">
+        {player.connected ? "Connected" : "Offline · Seat reserved"}
+        {player.jailed ? " · In Jail" : ""}
+        {player.bankrupt ? " · Bankrupt" : ""}
+      </p>
+      {!indices.length && <p className="empty-note">No properties yet.</p>}
+      <div className="portfolio-properties">
+        {indices.map((i) => {
+          const s = room.board![i],
+            level = room.buildings?.[String(i)] || 0;
+          return (
+            <div
+              key={i}
+              style={{
+                borderLeftColor: GROUP_COLORS[s.group || ""] || "#8c9eab",
+              }}
+            >
+              <b>{s.name}</b>
+              <span>${s.price}</span>
+              <small>
+                {(room.mortgaged || []).includes(i)
+                  ? "Mortgaged"
+                  : level === 5
+                    ? "Hotel"
+                    : level
+                      ? `${level} houses`
+                      : "Undeveloped"}
+              </small>
+            </div>
+          );
+        })}
+      </div>
+      <button className="primary-button" disabled={!canTrade} onClick={onTrade}>
+        Make a trade with {player.name} →
+      </button>
+    </Modal>
+  );
+}
+export function TradeSummary({ trade, room }: { trade: Trade; room: Room }) {
+  const from = room.players.find((p) => p.id === trade.fromId),
+    to = room.players.find((p) => p.id === trade.toId);
+  if (trade.private)
+    return (
+      <div className="deal-summary">
+        <b>
+          {from?.name} ↔ {to?.name}
+        </b>
+        <p>Private offer · Details visible to the two players.</p>
+      </div>
+    );
+  return (
+    <div className="deal-summary">
+      <div>
+        <b>{from?.name} gives</b>
+        <span>${trade.offerCash}</span>
+        {trade.offerProperties.map((i) => (
+          <small key={i}>{room.board?.[i].name}</small>
+        ))}
+        {!trade.offerProperties.length && <small>No properties</small>}
+      </div>
+      <span className="deal-arrow">⇄</span>
+      <div>
+        <b>{to?.name} gives</b>
+        <span>${trade.requestCash}</span>
+        {trade.requestProperties.map((i) => (
+          <small key={i}>{room.board?.[i].name}</small>
+        ))}
+        {!trade.requestProperties.length && <small>No properties</small>}
+      </div>
+    </div>
+  );
+}
+export function TradeBuilder({
+  room,
+  selfId,
+  targetId,
+  onClose,
+  onSend,
+  serverError,
+}: {
+  serverError?: string;
+  room: Room;
+  selfId: string;
+  targetId?: string;
+  onClose: () => void;
+  onSend: (values: Record<string, unknown>) => void;
+}) {
+  const [target, setTarget] = useState(
+    targetId ||
+      room.players.find((p) => p.id !== selfId && !p.bankrupt)?.id ||
+      "",
+  );
+  const [give, setGive] = useState<number[]>([]),
+    [take, setTake] = useState<number[]>([]);
+  const [giveCash, setGiveCash] = useState("0"),
+    [takeCash, setTakeCash] = useState("0"),
+    [shared, setShared] = useState(true);
+  const [review, setReview] = useState(false);
+  const me = room.players.find((p) => p.id === selfId)!,
+    other = room.players.find((p) => p.id === target);
+  const usable = (i: number) =>
+    !(room.mortgaged || []).includes(i) &&
+    !room.board?.some(
+      (s, j) =>
+        s.group === room.board?.[i].group &&
+        !!s.group &&
+        !!room.buildings?.[String(j)],
+    );
+  const list = (
+    owner: string,
+    selected: number[],
+    set: (value: number[]) => void,
+  ) =>
+    Object.keys(room.owned || {})
+      .map(Number)
+      .filter((i) => room.owned?.[String(i)] === owner)
+      .map((i) => {
+        const space = room.board![i];
+        return (
+          <label
+            key={i}
+            className={`trade-property ${selected.includes(i) ? "checked" : ""} ${!usable(i) ? "unavailable" : ""}`}
+            style={{
+              borderLeftColor: GROUP_COLORS[space.group || ""] || "#7e93a4",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={selected.includes(i)}
+              disabled={!usable(i)}
+              onChange={() => {
+                set(
+                  selected.includes(i)
+                    ? selected.filter((x) => x !== i)
+                    : [...selected, i],
+                );
+                setReview(false);
+              }}
+            />
+            <span>
+              <b>{space.name}</b>
+              <small>
+                {usable(i)
+                  ? `Deed value $${space.price}`
+                  : "Sell buildings / unmortgage first"}
+              </small>
+            </span>
+          </label>
+        );
+      });
+  const offer: Trade = {
+    fromId: selfId,
+    toId: target,
+    offerCash: Number(giveCash || 0),
+    requestCash: Number(takeCash || 0),
+    offerProperties: give,
+    requestProperties: take,
+    shared,
+  };
+  const valid =
+    ["roll", "end", "debt"].includes(room.phase) &&
+    !room.pendingTrade &&
+    other &&
+    Number.isSafeInteger(offer.offerCash) &&
+    Number.isSafeInteger(offer.requestCash) &&
+    offer.offerCash >= 0 &&
+    offer.requestCash >= 0 &&
+    offer.offerCash <= me.cash &&
+    offer.requestCash <= other.cash &&
+    give.length + take.length + offer.offerCash + offer.requestCash > 0;
+  return (
+    <Modal title="Make a deal" onClose={onClose} wide>
+      <p className="muted">
+        Pick a player, select what each side gives, then review the exact offer.
+      </p>
+      {serverError && (
+        <p className="error-banner" role="alert">
+          {serverError}
+        </p>
+      )}
+      <label className="field-label">
+        Trade with
+        <select
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            setTake([]);
+            setReview(false);
+          }}
+        >
+          {room.players
+            .filter((p) => p.id !== selfId && !p.bankrupt)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.token} {p.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      <div className="trade-columns">
+        <section>
+          <h3>You give</h3>
+          <label className="field-label">
+            Cash · Available ${me.cash}
+            <input
+              aria-label="Cash you give"
+              type="number"
+              min="0"
+              max={me.cash}
+              value={giveCash}
+              onChange={(e) => {
+                setGiveCash(e.target.value);
+                setReview(false);
+              }}
+            />
+          </label>
+          <div className="trade-property-list">
+            {list(selfId, give, setGive)}
+            {!me.properties.length && (
+              <p className="muted">No properties to offer.</p>
+            )}
+          </div>
+        </section>
+        <section>
+          <h3>{other?.name} gives</h3>
+          <label className="field-label">
+            Cash · Available ${other?.cash || 0}
+            <input
+              aria-label="Cash you request"
+              type="number"
+              min="0"
+              max={other?.cash || 0}
+              value={takeCash}
+              onChange={(e) => {
+                setTakeCash(e.target.value);
+                setReview(false);
+              }}
+            />
+          </label>
+          <div className="trade-property-list">
+            {list(target, take, setTake)}
+            {!other?.properties.length && (
+              <p className="muted">No properties to request.</p>
+            )}
+          </div>
+        </section>
+      </div>
+      <label className="share-deal">
+        <input
+          type="checkbox"
+          checked={shared}
+          onChange={(e) => setShared(e.target.checked)}
+        />
+        Show this offer and its result to everyone at the table
+      </label>
+      {review && <TradeSummary trade={offer} room={room} />}
+      <div className="modal-actions">
+        <button className="secondary-action" onClick={onClose}>
+          Cancel
+        </button>
+        {review ? (
+          <button
+            className="primary-button"
+            disabled={!valid}
+            onClick={() => {
+              onSend({ ...offer, targetId: target });
+            }}
+          >
+            Send offer →
+          </button>
+        ) : (
+          <button
+            className="primary-button"
+            disabled={!valid}
+            onClick={() => setReview(true)}
+          >
+            Review offer →
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
