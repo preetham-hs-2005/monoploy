@@ -5,6 +5,8 @@ import { auth, authHeaders } from "./auth";
 import { AccountPanel } from "./AccountPanel";
 import {
   Modal,
+  AuctionPanel,
+  DeedCard,
   Rules,
   Portfolio,
   TradeBuilder,
@@ -24,7 +26,7 @@ import {
 import type { GameEvent } from "./gameMotion";
 
 import { THEMES, GROUP_COLORS } from "./types";
-import type { Room, Player, Space, Profile } from "./types";
+import type { Room, Player, Space, Profile, ThemeId } from "./types";
 
 const API =
   import.meta.env.VITE_API_URL ||
@@ -216,7 +218,6 @@ function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [bid, setBid] = useState("");
   const [zoom, setZoom] = useState(1);
   const [expanded, setExpanded] = useState(false);
   const [selectedSpace, setSelectedSpace] = useState<number | null>(null);
@@ -236,15 +237,6 @@ function App() {
   const theme = THEMES.find((t) => t.id === room?.theme) || THEMES[0];
   const purchaseSpace = room?.pendingSpace ?? active?.position ?? 0;
   const purchaseDeed = board[purchaseSpace];
-  const selectedDeed =
-    selectedSpace === null ? undefined : board[selectedSpace];
-  const selectedOwner =
-    selectedSpace === null ? undefined : room?.owned?.[String(selectedSpace)];
-  const selectedLevel =
-    selectedSpace === null ? 0 : room?.buildings?.[String(selectedSpace)] || 0;
-  const selectedMortgage =
-    selectedSpace !== null && (room?.mortgaged || []).includes(selectedSpace);
-
   const roomCode = room?.code;
   const accountUid = user?.uid;
   useEffect(() => {
@@ -562,6 +554,7 @@ function App() {
     setTradePartner(target);
     setTradeModal(true);
     setPortfolioId(null);
+    setSelectedSpace(null);
   };
   const globalControls = (
     <div className="global-controls">
@@ -605,6 +598,18 @@ function App() {
           onTrade={() => openTrade(portfolioId === playerId ? "" : portfolioId)}
         />
       )}{" "}
+      {selectedSpace !== null && room?.board?.[selectedSpace] && (
+        <DeedCard
+          room={room}
+          index={selectedSpace}
+          selfId={playerId}
+          connected={connected && !motionBusy}
+          serverError={error}
+          onClose={() => setSelectedSpace(null)}
+          onAction={(action) => send(action, { space: selectedSpace })}
+          onTrade={() => openTrade()}
+        />
+      )}
       {tradeModal && room && (
         <TradeBuilder
           room={room}
@@ -1117,6 +1122,7 @@ function App() {
     );
 
   const isMyTurn = active?.id === playerId;
+  const auction = room.phase === "auction" ? room.auction : null;
   const latestLogMatches = !!room.lastAction && room.log.at(-1) === room.lastAction;
   const previousLog = latestLogMatches ? room.log.slice(-21, -1) : room.log.slice(-20);
   return (
@@ -1154,12 +1160,13 @@ function App() {
                       <span className="player-number">{i + 1}</span>
                     </span>
                     <span className="player-info">
-                      <b>{p.name}{p.id === playerId ? " (you)" : ""}</b>
+                      <b>{p.name}</b>
                       <small id={`player-status-${i}`}>
                         {takingTurn ? (p.id === playerId ? "YOUR TURN" : "TAKING TURN") :
                           p.bankrupt ? "BANKRUPT" : !p.connected ? "OFFLINE" :
                           `${p.properties.length} ${(p.properties.length === 1 ? theme.singular : theme.plural).toUpperCase()}`}
                         {takingTurn && !p.connected && " · OFFLINE"}
+                        {!takingTurn && p.id === playerId && " · YOU"}
                       </small>
                     </span>
                     <span className="player-card-footer">
@@ -1203,32 +1210,48 @@ function App() {
           >
             <div className="board-wrap" style={{ width: `${zoom * 100}%` }}>
               <div className="board">
-                <div className="board-center">
-                  <div className="center-title">
-                    MONOPOLY<span>{theme.title}</span>
-                  </div>
-                  <div className="center-dice">
-                    <Dice values={room.dice} rolling={rolling} large />
-                    <span aria-live="polite">
-                      {rolling
-                        ? `${active?.name || "Player"} is rolling…`
-                        : motionBusy
-                          ? "Making a move…"
-                          : room.dice
-                            ? `${room.dice[0] + room.dice[1]} spaces`
-                            : "Ready to roll"}
-                    </span>
-                    {isMyTurn && room.phase === "roll" && (
-                      <button
-                        type="button"
-                        className="primary-button roll-button center-roll"
-                        disabled={moving || !connected}
-                        onClick={() => send("roll")}
-                      >
-                        {active?.jailed ? "Roll for doubles" : "Roll dice"}
-                      </button>
-                    )}
-                  </div>
+                <div className={`board-center ${auction ? "auction-center" : ""}`}>
+                  {auction ? (
+                    <AuctionPanel
+                      key={auction.space}
+                      auction={auction}
+                      space={board[auction.space]}
+                      players={room.players}
+                      player={currentPlayer}
+                      connected={connected}
+                      now={now}
+                      onBid={(amount) => send("bid", { amount })}
+                      onPass={() => send("pass_bid")}
+                    />
+                  ) : (
+                    <>
+                      <div className="center-title">
+                        MONOPOLY<span>{theme.title}</span>
+                      </div>
+                      <div className="center-dice">
+                        <Dice values={room.dice} rolling={rolling} large />
+                        <span aria-live="polite">
+                          {rolling
+                            ? `${active?.name || "Player"} is rolling…`
+                            : motionBusy
+                              ? "Making a move…"
+                              : room.dice
+                                ? `${room.dice[0] + room.dice[1]} spaces`
+                                : "Ready to roll"}
+                        </span>
+                        {isMyTurn && room.phase === "roll" && (
+                          <button
+                            type="button"
+                            className="primary-button roll-button center-roll"
+                            disabled={moving || !connected}
+                            onClick={() => send("roll")}
+                          >
+                            {active?.jailed ? "Roll for doubles" : "Roll dice"}
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
                   {purchase && (
                     <div
                       className="purchase-celebration"
@@ -1264,6 +1287,7 @@ function App() {
                   <BoardTile
                     key={i}
                     space={space}
+                    theme={theme.id}
                     index={i}
                     owned={room.owned || {}}
                     current={moving ? undefined : room.currentPlayerId}
@@ -1272,7 +1296,10 @@ function App() {
                     mortgaged={(room.mortgaged || []).includes(i)}
                     purchased={purchase?.space === i}
                     players={room.players}
-                    onSelect={() => setSelectedSpace(i)}
+                    onSelect={() => {
+                      setError("");
+                      setSelectedSpace(i);
+                    }}
                   />
                 ))}
                 <div className="pawn-layer">
@@ -1365,7 +1392,7 @@ function App() {
               )}
             </div>
           )}
-          <div className="action-panel">
+          {!auction && <div className="action-panel">
             <div className="action-heading">
               <span className="section-kicker">YOUR MOVE</span>
               <span className="turn-status">
@@ -1380,8 +1407,7 @@ function App() {
                 <p>The landing is revealed when the pawn reaches its space.</p>
               </div>
             ) : room.phase === "debt" &&
-              room.debt?.payerId === playerId &&
-              selectedSpace === null ? (
+              room.debt?.payerId === playerId ? (
               <div className="trade-response">
                 <span className="section-kicker">OUTSTANDING DEBT</span>
                 <h2>You owe ${room.debt.amount}.</h2>
@@ -1403,11 +1429,11 @@ function App() {
               <div className="trade-response">
                 <span className="section-kicker">TRADE OFFER FOR YOU</span>
                 <TradeSummary trade={room.pendingTrade} room={room} />
-                <button onClick={() => send("accept_trade")}>
-                  Accept this offer
+                <button className="primary-button trade-accept" onClick={() => send("accept_trade")}>
+                  Accept offer
                 </button>
-                <button onClick={() => send("reject_trade")}>Decline</button>
-                <button
+                <button className="secondary-action" onClick={() => send("reject_trade")}>Decline</button>
+                <button className="secondary-action"
                   onClick={() => {
                     send("reject_trade");
                     openTrade(room.pendingTrade!.fromId);
@@ -1416,61 +1442,6 @@ function App() {
                   Decline & make a counteroffer
                 </button>
               </div>
-            ) : selectedDeed &&
-              selectedOwner === playerId &&
-              room.currentPlayerId === playerId &&
-              (room.phase === "end" ||
-                room.phase === "roll" ||
-                room.phase === "debt") ? (
-              <>
-                <div className="deed-summary">
-                  <span className="section-kicker">PROPERTY DETAILS</span>
-                  <h2>{selectedDeed.name}</h2>
-                  <p>
-                    {selectedLevel === 5 ? "HOTEL" : `${selectedLevel} HOUSES`}
-                    {selectedMortgage ? " · MORTGAGED" : ""}
-                  </p>
-                </div>
-                <div className="estate-actions">
-                  {selectedDeed.type === "company" && (
-                    <>
-                      <button
-                        onClick={() => send("build", { space: selectedSpace })}
-                      >
-                        BUILD HOUSE
-                      </button>
-                      <button
-                        onClick={() =>
-                          send("sell_building", { space: selectedSpace })
-                        }
-                      >
-                        SELL BUILDING
-                      </button>
-                    </>
-                  )}
-                  <button
-                    onClick={() =>
-                      send(selectedMortgage ? "unmortgage" : "mortgage", {
-                        space: selectedSpace,
-                      })
-                    }
-                  >
-                    {selectedMortgage ? "UNMORTGAGE" : "MORTGAGE"}
-                  </button>
-                </div>
-                <button
-                  className="secondary-action"
-                  onClick={() => openTrade()}
-                >
-                  ⇄ Open trade builder
-                </button>
-                <button
-                  className="text-button"
-                  onClick={() => setSelectedSpace(null)}
-                >
-                  Close property details
-                </button>
-              </>
             ) : room.phase === "buy" && room.currentPlayerId === playerId ? (
               <>
                 <div className="action-company">
@@ -1505,38 +1476,6 @@ function App() {
                   Pass and start an auction
                 </button>
               </>
-            ) : room.phase === "auction" &&
-              room.currentPlayerId === playerId ? (
-              <>
-                <h2>Going once…</h2>
-                <p className="action-copy">
-                  Bid for {board[room.auction?.space || 0]?.name}. Highest bid:{" "}
-                  {money(room.auction?.highBid || 0)}
-                </p>
-                <div className="bid-row">
-                  <span>$</span>
-                  <input
-                    inputMode="numeric"
-                    value={bid}
-                    onChange={(e) => setBid(e.target.value.replace(/\D/g, ""))}
-                    placeholder="Your bid"
-                  />
-                  <button
-                    onClick={() => {
-                      send("bid", { amount: Number(bid) });
-                      setBid("");
-                    }}
-                  >
-                    BID
-                  </button>
-                </div>
-                <button
-                  className="text-button"
-                  onClick={() => send("pass_bid")}
-                >
-                  Pass
-                </button>
-              </>
             ) : (
               <>
                 <div className="empty-action">
@@ -1554,57 +1493,7 @@ function App() {
                 </div>
               </>
             )}
-          </div>
-          {selectedDeed && !moving && (
-            <div
-              className="inspection-panel"
-              style={
-                {
-                  "--deed-color":
-                    GROUP_COLORS[selectedDeed.group || ""] ||
-                    selectedDeed.color ||
-                    "#d9cda9",
-                } as React.CSSProperties
-              }
-            >
-              <span className="section-kicker">SELECTED SPACE</span>
-              <h3>{selectedDeed.name}</h3>
-              {selectedDeed.price && (
-                <div className="inspection-price">
-                  <span>Price</span>
-                  <b>{money(selectedDeed.price)}</b>
-                </div>
-              )}
-              <div className="inspection-owner">
-                <span>Owner</span>
-                <b>
-                  {room.players.find((p) => p.id === selectedOwner)?.name ||
-                    (selectedDeed.price ? "Unowned · Bank" : "Public space")}
-                </b>
-              </div>
-              {selectedDeed.group && (
-                <div className="inspection-group">
-                  <i style={{ background: GROUP_COLORS[selectedDeed.group] }} />
-                  {selectedDeed.group.replace("-", " ")} group
-                </div>
-              )}
-              {selectedOwner && (
-                <small>
-                  {selectedMortgage
-                    ? "Mortgaged · No rent due"
-                    : selectedLevel === 5
-                      ? "Hotel built"
-                      : `${selectedLevel} houses`}
-                </small>
-              )}
-              <button
-                className="text-button"
-                onClick={() => setSelectedSpace(null)}
-              >
-                Close details
-              </button>
-            </div>
-          )}
+          </div>}
           <section className="live-table-feed" id="table-activity" aria-label="Live game activity" tabIndex={-1}>
             <div className="feed-header">
               <b>GAME LOG</b>
@@ -1644,6 +1533,7 @@ function App() {
 
 function BoardTile({
   space,
+  theme,
   index,
   players,
   owned,
@@ -1655,6 +1545,7 @@ function BoardTile({
   purchased,
 }: {
   space: Space;
+  theme: ThemeId;
   index: number;
   players: Player[];
   owned: Record<string, string>;
@@ -1673,7 +1564,7 @@ function BoardTile({
   return (
     <button
       type="button"
-      className={`tile ${corner ? "corner" : "edge"} ${property ? "property-tile" : "special-tile"} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${players.some((p) => p.id === current && p.position === index) ? "active-tile" : ""}`}
+      className={`tile ${corner ? "corner" : "edge"} ${property ? "property-tile" : "special-tile"} ${space.type === "go" ? `go-tile go-${theme}` : ""} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${players.some((p) => p.id === current && p.position === index) ? "active-tile" : ""}`}
       style={
         {
           "--tile-color": color,
@@ -1682,25 +1573,33 @@ function BoardTile({
         } as React.CSSProperties
       }
       onClick={onSelect}
-      aria-label={`${space.name}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}`}
+      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}`}
       aria-pressed={selected}
     >
       {space.type === "company" && (
         <div className="tile-band" aria-label={`${space.group} color group`} />
       )}
-      <div className="tile-content">
-        <span className={property ? "tile-mark" : "special-icon"}>
-          {COMPANY_MARKS[space.name] || space.icon || "✦"}
-        </span>
-        <b className={property ? "tile-name" : "special-name"}>{space.name}</b>
-        {space.price && <small>${space.price}</small>}
-        {buildings > 0 && (
-          <span className="tile-buildings">
-            {buildings === 5 ? "▥ HOTEL" : "⌂".repeat(buildings)}
+      {space.type === "go" ? (
+        <div className="go-content" aria-hidden="true">
+          <span className="go-mark">{theme === "f1" ? "START / FINISH" : theme === "places" ? "DEPARTURES" : "START"}</span>
+          <b>GO</b>
+          <span className="go-payout">← $200</span>
+        </div>
+      ) : (
+        <div className="tile-content">
+          <span className={property ? "tile-mark" : "special-icon"}>
+            {COMPANY_MARKS[space.name] || space.icon || "✦"}
           </span>
-        )}
-        {mortgaged && <span className="tile-mortgage">MORTGAGED</span>}
-      </div>
+          <b className={property ? "tile-name" : "special-name"}>{space.name}</b>
+          {space.price && <small>${space.price}</small>}
+          {buildings > 0 && (
+            <span className="tile-buildings">
+              {buildings === 5 ? "▥ HOTEL" : "⌂".repeat(buildings)}
+            </span>
+          )}
+          {mortgaged && <span className="tile-mortgage">MORTGAGED</span>}
+        </div>
+      )}
       {owner && (
         <span
           className="ownership-strip"

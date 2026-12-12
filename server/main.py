@@ -137,6 +137,18 @@ connection_players: dict[WebSocket, str] = {}
 lock = asyncio.Lock()
 @asynccontextmanager
 async def lifespan(app):
+    for room in rooms.values():
+        if room["phase"] == "auction" and (auction := room.get("auction")):
+            if "deadline" not in auction:
+                room["currentPlayerId"] = room.pop("auctionOwner", None) or room["currentPlayerId"]
+                auction["bidders"] = [p["id"] for p in alive(room)]
+                auction["openingBid"] = AUCTION_OPENING_BID
+                leader = player_by_id(room, auction["highBidder"])
+                if not leader or leader["cash"] < auction["highBid"]:
+                    auction.update(highBid=0, highBidder=None)
+            refresh_auction_clock(auction, time.time())
+            room["turnDeadline"] = None
+            room["_clockPausedAt"] = time.time()
     task = asyncio.create_task(room_clock())
     yield
     task.cancel()
@@ -213,6 +225,11 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
         result["debt"] = None
         result["revealAt"] = room["_revealAt"]
         result["players"] = [{**p, "cash": next((old["cash"] for old in before["players"] if old["id"] == p["id"]), p["cash"])} for p in room["players"]]
+    result["board"] = [
+        {**space, "rents": PROPERTY_INFO[index][2], "buildCost": PROPERTY_INFO[index][3]}
+        if index in PROPERTY_INFO else space
+        for index, space in enumerate(room["board"])
+    ]
     trade = room.get("pendingTrade")
     if trade and not trade.get("shared", True) and viewer_id not in (trade["fromId"], trade["toId"]):
         result["pendingTrade"] = {"fromId": trade["fromId"], "toId": trade["toId"], "private": True}
@@ -355,35 +372,64 @@ def land_on(room: dict[str, Any], player: dict[str, Any], dice_total: int) -> No
     elif space["type"] == "go":
         add_log(room, f"{player['name']} landed on GO.")
 
-def start_auction(room: dict[str, Any]) -> None:
-    ids = [p["id"] for p in alive(room)]
-    room["auction"] = {"space": room["pendingSpace"], "highBid": 0, "highBidder": None, "bidders": ids}
-    room["phase"] = "auction"
-    room["currentPlayerId"] = room["currentPlayerId"]
-    add_log(room, f"Auction started for {room['board'][room['pendingSpace']]['name']}.")
+AUCTION_SECONDS = 25
+AUCTION_OPENING_BID = 10
 
-def advance_auction(room: dict[str, Any], bidder_id: str) -> None:
+def refresh_auction_clock(auction: dict[str, Any], now: float) -> None:
+    auction["deadline"] = now + AUCTION_SECONDS
+    auction["duration"] = AUCTION_SECONDS
+
+def start_auction(room: dict[str, Any], position: int) -> None:
+    auction = {
+        "space": position,
+        "highBid": 0,
+        "highBidder": None,
+        "bidders": [p["id"] for p in alive(room)],
+        "openingBid": AUCTION_OPENING_BID,
+    }
+    refresh_auction_clock(auction, time.time())
+    room["auction"] = auction
+    room["phase"] = "auction"
+    room["pendingSpace"] = position
+    room["turnDeadline"] = None
+    add_log(room, f"Auction started for {room['board'][position]['name']}.")
+    finish_if_no_challengers(room)
+
+def settle_auction(room: dict[str, Any]) -> None:
     auction = room["auction"]
-    auction["bidders"] = [p for p in auction["bidders"] if p != bidder_id]
-    if auction["bidders"]:
-        room["currentPlayerId"] = auction["bidders"][0]
-        return
-    winner_id = auction.get("highBidder")
+    position = auction["space"]
+    name = room["board"][position]["name"]
+    winner_id = auction["highBidder"]
     if winner_id:
         winner = player_by_id(room, winner_id)
-        if winner:
-            winner["cash"] -= auction["highBid"]
-            room["owned"][str(auction["space"])] = winner_id
-            winner.setdefault("properties", []).append(auction["space"])
-            accounts.increment(room.get("_seatAccounts", {}).get(winner_id), propertiesBought=1)
-            add_log(room, f"{winner['name']} wins {room['board'][auction['space']]['name']} for ${auction['highBid']}.")
+        winner["cash"] -= auction["highBid"]
+        room["owned"][str(position)] = winner_id
+        winner.setdefault("properties", []).append(position)
+        accounts.increment(room.get("_seatAccounts", {}).get(winner_id), propertiesBought=1)
+        add_log(room, f"{winner['name']} wins {name} for ${auction['highBid']}.")
     else:
-        add_log(room, f"{room['board'][auction['space']]['name']} remains unowned.")
-    original_id = room.get("auctionOwner")
-    room["currentPlayerId"] = original_id
+        add_log(room, f"No bids for {name}. The deed stays with the Bank.")
     room["auction"] = None
     room["pendingSpace"] = None
     room["phase"] = "end"
+    reset_deadline(room)
+
+def minimum_auction_bid(auction: dict[str, Any]) -> int:
+    return auction["highBid"] + 1 if auction["highBid"] else auction["openingBid"]
+
+def finish_if_no_challengers(room: dict[str, Any]) -> None:
+    auction = room["auction"]
+    minimum = minimum_auction_bid(auction)
+    if not any(p["id"] in auction["bidders"] and p["id"] != auction["highBidder"] and p["cash"] >= minimum
+               for p in alive(room)):
+        settle_auction(room)
+
+def expire_auction(room: dict[str, Any], now: float) -> bool:
+    auction = room["auction"]
+    if now < auction["deadline"]:
+        return False
+    settle_auction(room)
+    return True
 
 def require_turn(room: dict[str, Any], player_id: str, phase: str | None = None) -> dict[str, Any]:
     player = player_by_id(room, player_id)
@@ -527,6 +573,8 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             room["pendingTrade"] = None
             add_log(room, f"{target['name']} declined {trader['name']}'s trade.")
             return
+        if room["phase"] == "auction":
+            raise ValueError("Wait for the auction to finish before accepting a trade.")
         if trader["cash"] < trade["offerCash"] or target["cash"] < trade["requestCash"]:
             raise ValueError("A player's cash changed; the trade cannot be completed.")
         for position in trade["offerProperties"]:
@@ -625,28 +673,34 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         return
     if action == "decline":
         p = require_turn(room, player_id, "buy")
-        text = str(room.get("pendingSpace") if room.get("pendingSpace") is not None else p["position"])
-        room["pendingSpace"] = int(text); room["auctionOwner"] = p["id"]
-        room["phase"] = "auction"; room["auction"] = {"space": int(text), "highBid": 0, "highBidder": None, "bidders": [x["id"] for x in alive(room)]}
-        room["currentPlayerId"] = room["auction"]["bidders"][0]
-        add_log(room, f"Auction started for {room['board'][int(text)]['name']}.")
+        pending = room.get("pendingSpace")
+        start_auction(room, pending if pending is not None else p["position"])
         return
     if action in ("bid", "pass_bid"):
-        if room.get("phase") != "auction" or not room.get("auction"):
+        auction = room.get("auction")
+        if room.get("phase") != "auction" or not auction:
             raise ValueError("There is no active auction.")
-        p = require_turn(room, player_id, "auction")
-        auction = room["auction"]
-        if player_id not in auction["bidders"]:
-            raise ValueError("You have already passed or bid.")
+        now = time.time()
+        if now >= auction["deadline"]:
+            raise ValueError("Bidding has closed.")
+        p = player_by_id(room, player_id)
+        if not p or p.get("bankrupt") or player_id not in auction["bidders"]:
+            raise ValueError("You are no longer bidding in this auction.")
+        if player_id == auction["highBidder"]:
+            raise ValueError("You already have the highest bid.")
         if action == "bid":
-            amount = int(packet.get("amount", 0))
-            if amount <= auction["highBid"] or amount > p["cash"]:
-                raise ValueError("Your bid must be higher than the current bid and within your cash.")
-            auction["highBid"] = amount; auction["highBidder"] = p["id"]
+            amount = packet.get("amount")
+            minimum = minimum_auction_bid(auction)
+            if type(amount) is not int or not minimum <= amount <= p["cash"]:
+                raise ValueError(f"Bid at least ${minimum} and stay within your cash.")
+            auction["highBid"] = amount
+            auction["highBidder"] = player_id
+            refresh_auction_clock(auction, now)
             add_log(room, f"{p['name']} bids ${amount} for {room['board'][auction['space']]['name']}.")
         else:
+            auction["bidders"].remove(player_id)
             add_log(room, f"{p['name']} passes on the auction.")
-        advance_auction(room, p["id"])
+        finish_if_no_challengers(room)
         return
     if action == "end_turn":
         p = require_turn(room, player_id, "end")
@@ -668,10 +722,16 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if room.get("phase") == "debt" and ((room.get("debt") or {}).get("payerId") != player_id or action == "build"):
             raise ValueError("You can sell buildings or mortgage companies to raise cash for this debt.")
         position = int(packet.get("space", -1))
-        if position not in PROPERTY_INFO or room["owned"].get(str(position)) != p["id"]:
-            raise ValueError("Choose a company you own.")
-        group, price, _, build_cost = PROPERTY_INFO[position]
-        group_positions = GROUPS[group]
+        if room["owned"].get(str(position)) != p["id"]:
+            raise ValueError("Choose a property you own.")
+        if position in PROPERTY_INFO:
+            group, price, _, build_cost = PROPERTY_INFO[position]
+            group_positions = GROUPS[group]
+        elif action in ("mortgage", "unmortgage"):
+            price = room["board"][position]["price"]
+            group_positions = [position]
+        else:
+            raise ValueError("You can only build on properties with a color group.")
         levels = room.setdefault("buildings", {})
         level = int(levels.get(str(position), 0))
         mortgaged = room.setdefault("mortgaged", [])
@@ -742,7 +802,7 @@ def account_for_seat(room, player_id):
 
 def reset_deadline(room, extra=0):
     seconds = room.get("settings", {}).get("turnSeconds", 0)
-    room["turnDeadline"] = time.time() + seconds + extra if seconds and room["status"] == "playing" and room["phase"] != "debt" else None
+    room["turnDeadline"] = time.time() + seconds + extra if seconds and room["status"] == "playing" and room["phase"] not in ("debt", "auction") else None
 
 def execute(room, player_id, packet):
     if time.time() < room.get("_revealAt", 0):
@@ -896,7 +956,10 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
     async with lock:
         player_by_id(room, playerId)["connected"] = True
         if room.pop("_clockPausedAt", None):
-            reset_deadline(room)
+            if room["phase"] == "auction" and (auction := room.get("auction")):
+                refresh_auction_clock(auction, time.time())
+            else:
+                reset_deadline(room)
         save_rooms()
     await broadcast(room_code)
     try:
@@ -958,9 +1021,13 @@ async def room_clock():
                         room["_clockPausedAt"] = now
                         changed.append(code)
                     continue
+                if room["phase"] == "auction" and room.get("auction"):
+                    if expire_auction(room, now):
+                        changed.append(code)
+                    continue
                 if room["status"] != "playing" or not room.get("turnDeadline") or now < room["turnDeadline"]:
                     continue
-                action = {"roll": "roll", "buy": "decline", "auction": "pass_bid", "end": "end_turn"}.get(room["phase"])
+                action = {"roll": "roll", "buy": "decline", "end": "end_turn"}.get(room["phase"])
                 if action:
                     pid = room["currentPlayerId"]
                     add_log(room, f"{player_by_id(room, pid)['name']}'s timer expired. The table continues automatically.")

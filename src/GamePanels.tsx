@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { GROUP_COLORS } from "./types";
 import type { Player, Room, Trade } from "./types";
 export function Modal({
@@ -7,11 +7,13 @@ export function Modal({
   onClose,
   children,
   wide = false,
+  className = "",
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  className?: string;
 }) {
   const box = useRef<HTMLElement>(null);
   const close = useRef(onClose);
@@ -50,7 +52,7 @@ export function Modal({
       <section
         ref={box}
         tabIndex={-1}
-        className={`app-modal ${wide ? "wide-modal" : ""}`}
+        className={`app-modal ${wide ? "wide-modal" : ""} ${className}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -83,7 +85,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         ],
         [
           "Buying & auctions",
-          "Buy an unowned property at its printed price, or decline to start an auction. The player who declined can still bid.",
+          "Buy an unowned property at its printed price or send it to auction. Any active player can bid in any order, including the player who landed there. The opening bid is $10 and each raise is at least $1. The highest bidder pays the Bank.",
         ],
         [
           "Rent & color sets",
@@ -115,7 +117,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         ],
         [
           "Timer & reconnects",
-          "The server runs the turn timer. At expiry it rolls, auctions an unbought property, passes an auction bid or ends a resolved turn. Debt resolution is not timed. A disconnected player keeps their seat. Sign in to recover it on another device.",
+          "The server runs the turn timer. At expiry it rolls, auctions an unbought property or ends a resolved turn. Auctions have a separate 25-second inactivity timer that restarts after each bid. Debt resolution is not timed. A disconnected player keeps their seat. Sign in to recover it on another device.",
         ],
       ].map(([title, body]) => (
         <section className="rule-entry" key={title}>
@@ -124,8 +126,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         </section>
       ))}
       <p className="rules-limit">
-        This build still uses shortened card decks and simplified bankruptcy and
-        auction handling. The official Classic rulebook is the reference for the
+        This build uses shortened card decks and simplified bankruptcy rules. The official Classic rulebook is the reference for the
         full game.
       </p>
       <a
@@ -248,6 +249,33 @@ export function TradeSummary({ trade, room }: { trade: Trade; room: Room }) {
     </div>
   );
 }
+function TradeCash({ label, balance, value, onChange }: {
+  label: string;
+  balance: number;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="trade-cash">
+      <label className="trade-cash-value">
+        <span>Cash</span>
+        <span className="trade-cash-input">
+          <span aria-hidden="true">$</span>
+          <input type="number" min={0} max={balance} step={1} value={value}
+            aria-label={label} onChange={(event) => onChange(event.target.value)} />
+        </span>
+      </label>
+      <input type="range" min={0} max={balance} step={1}
+        disabled={balance === 0}
+        value={Math.max(0, Math.min(balance, Number(value) || 0))}
+        aria-label={`Adjust ${label.toLowerCase()}`}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <span className="cash-range"><span>$0</span><span>{cashLabel(balance)} available</span></span>
+    </div>
+  );
+}
+
 export function TradeBuilder({
   room,
   selfId,
@@ -312,7 +340,6 @@ export function TradeBuilder({
                     ? selected.filter((x) => x !== i)
                     : [...selected, i],
                 );
-                setReview(false);
               }}
             />
             <span>
@@ -338,7 +365,9 @@ export function TradeBuilder({
   const valid =
     ["roll", "end", "debt"].includes(room.phase) &&
     !room.pendingTrade &&
-    other &&
+    other && !other.bankrupt &&
+    give.every((i) => room.owned?.[String(i)] === selfId && usable(i)) &&
+    take.every((i) => room.owned?.[String(i)] === target && usable(i)) &&
     Number.isSafeInteger(offer.offerCash) &&
     Number.isSafeInteger(offer.requestCash) &&
     offer.offerCash >= 0 &&
@@ -347,115 +376,217 @@ export function TradeBuilder({
     offer.requestCash <= other.cash &&
     give.length + take.length + offer.offerCash + offer.requestCash > 0;
   return (
-    <Modal title="Make a deal" onClose={onClose} wide>
-      <p className="muted">
-        Pick a player, select what each side gives, then review the exact offer.
-      </p>
-      {serverError && (
-        <p className="error-banner" role="alert">
-          {serverError}
-        </p>
+    <Modal title={review ? "Review offer" : "Make a trade"} onClose={onClose} wide className="trade-dialog">
+      {serverError && <p className="error-banner" role="alert">{serverError}</p>}
+      {review ? (
+        <div className="trade-review">
+          <TradeSummary trade={offer} room={room} />
+          <p>{shared ? "Visible to everyone at the table." : `Private offer for ${other?.name}.`}</p>
+        </div>
+      ) : (
+        <>
+          <label className="field-label trade-partner">
+            Trade with
+            <select value={target} onChange={(e) => {
+              setTarget(e.target.value);
+              setTake([]);
+              setTakeCash("0");
+            }}>
+              {room.players.filter((p) => p.id !== selfId && !p.bankrupt).map((p) => (
+                <option key={p.id} value={p.id}>{p.token} {p.name}</option>
+              ))}
+            </select>
+          </label>
+          <div className="trade-columns">
+            <section>
+              <h3>You give</h3>
+              <TradeCash label="Cash you give" balance={me.cash} value={giveCash} onChange={setGiveCash} />
+              <div className="trade-property-list">
+                {list(selfId, give, setGive)}
+                {!me.properties.length && <p className="muted">No properties to offer.</p>}
+              </div>
+            </section>
+            <section>
+              <h3>You receive</h3>
+              <TradeCash label="Cash you request" balance={other?.cash || 0} value={takeCash} onChange={setTakeCash} />
+              <div className="trade-property-list">
+                {list(target, take, setTake)}
+                {!other?.properties.length && <p className="muted">No properties to request.</p>}
+              </div>
+            </section>
+          </div>
+          <label className="share-deal">
+            <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+            Show the offer and result to everyone at the table
+          </label>
+        </>
       )}
-      <label className="field-label">
-        Trade with
-        <select
-          value={target}
-          onChange={(e) => {
-            setTarget(e.target.value);
-            setTake([]);
-            setReview(false);
-          }}
-        >
-          {room.players
-            .filter((p) => p.id !== selfId && !p.bankrupt)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.token} {p.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <div className="trade-columns">
-        <section>
-          <h3>You give</h3>
-          <label className="field-label">
-            Cash · Available ${me.cash}
-            <input
-              aria-label="Cash you give"
-              type="number"
-              min="0"
-              max={me.cash}
-              value={giveCash}
-              onChange={(e) => {
-                setGiveCash(e.target.value);
-                setReview(false);
-              }}
-            />
-          </label>
-          <div className="trade-property-list">
-            {list(selfId, give, setGive)}
-            {!me.properties.length && (
-              <p className="muted">No properties to offer.</p>
-            )}
-          </div>
-        </section>
-        <section>
-          <h3>{other?.name} gives</h3>
-          <label className="field-label">
-            Cash · Available ${other?.cash || 0}
-            <input
-              aria-label="Cash you request"
-              type="number"
-              min="0"
-              max={other?.cash || 0}
-              value={takeCash}
-              onChange={(e) => {
-                setTakeCash(e.target.value);
-                setReview(false);
-              }}
-            />
-          </label>
-          <div className="trade-property-list">
-            {list(target, take, setTake)}
-            {!other?.properties.length && (
-              <p className="muted">No properties to request.</p>
-            )}
-          </div>
-        </section>
-      </div>
-      <label className="share-deal">
-        <input
-          type="checkbox"
-          checked={shared}
-          onChange={(e) => setShared(e.target.checked)}
-        />
-        Show this offer and its result to everyone at the table
-      </label>
-      {review && <TradeSummary trade={offer} room={room} />}
       <div className="modal-actions">
-        <button className="secondary-action" onClick={onClose}>
-          Cancel
+        <button className="secondary-action" onClick={review ? () => setReview(false) : onClose}>
+          {review ? "Edit offer" : "Cancel"}
         </button>
-        {review ? (
-          <button
-            className="primary-button"
-            disabled={!valid}
-            onClick={() => {
-              onSend({ ...offer, targetId: target });
-            }}
-          >
-            Send offer →
-          </button>
-        ) : (
-          <button
-            className="primary-button"
-            disabled={!valid}
-            onClick={() => setReview(true)}
-          >
-            Review offer →
-          </button>
-        )}
+        <button className="primary-button" disabled={!valid} onClick={() => {
+          if (review) onSend({ ...offer, targetId: target });
+          else setReview(true);
+        }}>
+          {review ? "Send offer" : "Review offer"} →
+        </button>
       </div>
     </Modal>
+  );
+}
+
+const cashLabel = (amount: number) => `$${amount.toLocaleString()}`;
+
+export function DeedCard({
+  room, index, selfId, connected, serverError, onClose, onAction, onTrade,
+}: {
+  room: Room;
+  index: number;
+  selfId: string;
+  connected: boolean;
+  serverError: string;
+  onClose: () => void;
+  onAction: (action: string) => void;
+  onTrade: () => void;
+}) {
+  const space = room.board![index];
+  const owner = room.players.find((p) => p.id === room.owned?.[String(index)]);
+  const level = room.buildings?.[String(index)] || 0;
+  const mortgaged = room.mortgaged?.includes(index);
+  const color = GROUP_COLORS[space.group || ""] || space.color || "#818ba8";
+  const label = space.group?.replace("-", " ") || (space.type === "railroad" ? "Transit" : "Utility");
+  const price = space.price ?? 0;
+  const state = mortgaged ? "Mortgaged" : level === 5 ? "Hotel" : level ? `${level} ${level === 1 ? "house" : "houses"}` : "Unimproved";
+  const description: Record<string, string> = {
+    go: "Collect $200 from the Bank when you pass or land here.",
+    chest: "Draw a Community Chest card and follow its instructions.",
+    chance: "Draw a Chance card and follow its instructions.",
+    tax: `Pay ${cashLabel(space.amount ?? (index === 4 ? 200 : 100))} to the Bank.`,
+    jail: "If you land here normally, you are just visiting.",
+    "go-to-jail": "Go directly to Jail. Your turn ends and you collect no GO payment.",
+    parking: "Take a breather. There is no payment for landing here.",
+  };
+  const rentRows: [string, string][] = space.type === "railroad"
+    ? [25, 50, 100, 200].map((value, i) => [`${i + 1} owned`, cashLabel(value)])
+    : space.type === "utility"
+      ? [["One owned", "4× dice roll"], ["Both owned", "10× dice roll"]]
+      : (space.rents || []).map((value, i) =>
+        [["Base rent", "1 house", "2 houses", "3 houses", "4 houses", "Hotel"][i], cashLabel(value)]
+      );
+  if (space.rents?.length) rentRows.splice(1, 0, ["Complete color set", cashLabel(space.rents[0] * 2)]);
+  const costs: [string, number][] = [
+    ["Mortgage", Math.floor(price / 2)],
+    ["Redeem", Math.floor(price / 2) + Math.floor(price / 20)],
+  ];
+  if (space.buildCost) costs.push(["Build cost", space.buildCost]);
+  const canManage = connected && owner?.id === selfId && room.currentPlayerId === selfId &&
+    (["roll", "end"].includes(room.phase) || (room.phase === "debt" && room.debt?.payerId === selfId));
+
+  return (
+    <Modal title={space.name} onClose={onClose} className="title-deed-dialog">
+      {!price ? <p className="space-description">{description[space.type]}</p> : (
+        <div className="deed-stock" style={{ "--deed-group": color } as CSSProperties}>
+          <div className="deed-band">
+            <div><span>Title deed</span><strong>{label}</strong></div>
+            <div><span>List price</span><strong>{cashLabel(price)}</strong></div>
+          </div>
+          <div className="deed-body">
+            <div className="deed-owner">
+              <div><span>Owner</span><strong>{owner ? `${owner.token} ${owner.name}` : "Bank · Unowned"}</strong></div>
+              {owner && <span className="deed-state">{state}</span>}
+            </div>
+            <h3>Rent schedule</h3>
+            <dl className="rent-schedule">
+              {rentRows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+            </dl>
+            <dl className="deed-costs">
+              {costs.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{cashLabel(value)}</dd></div>)}
+            </dl>
+            {serverError && <p className="error-banner" role="alert">{serverError}</p>}
+            {canManage && (
+              <div className="deed-actions">
+                {space.type === "company" && (
+                  <>
+                    <button className="secondary-action" disabled={room.phase === "debt" || mortgaged || level === 5} onClick={() => onAction("build")}>
+                      {level === 4 ? "Build hotel" : "Build house"}
+                    </button>
+                    <button className="secondary-action" disabled={!level} onClick={() => onAction("sell_building")}>Sell building</button>
+                  </>
+                )}
+                <button className="secondary-action" disabled={level > 0} onClick={() => onAction(mortgaged ? "unmortgage" : "mortgage")}>
+                  {mortgaged ? "Redeem deed" : "Mortgage"}
+                </button>
+                <button className="secondary-action" disabled={!!room.pendingTrade} onClick={onTrade}>Make a trade</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+export function AuctionPanel({ auction, space, players, player, connected, now, onBid, onPass }: {
+  auction: NonNullable<Room["auction"]>;
+  space: NonNullable<Room["board"]>[number];
+  players: Player[];
+  player: Player | undefined;
+  connected: boolean;
+  now: number;
+  onBid: (amount: number) => void;
+  onPass: () => void;
+}) {
+  const [input, setInput] = useState<{ highBid: number; value: string }>();
+  const draft = input?.highBid === auction.highBid ? input?.value : undefined;
+  const setDraft = (value: string) => setInput({ highBid: auction.highBid, value });
+  const leader = players.find((p) => p.id === auction.highBidder);
+  const min = auction.highBid ? auction.highBid + 1 : auction.openingBid;
+  const max = player?.cash ?? 0;
+  const amount = draft === undefined ? min : Number(draft);
+  const remaining = Math.min(auction.duration, Math.max(0, auction.deadline - now / 1000));
+  const inAuction = !!player && auction.bidders.includes(player.id);
+  const leading = !!player && player.id === auction.highBidder;
+  const canBid = connected && inAuction && !leading && remaining > 0 && max >= min;
+  const step = (delta: number) => setDraft(String(Math.min(max, Math.max(min, amount + delta))));
+
+  return (
+    <section className="auction-panel" aria-label={`Auction for ${space.name}`}>
+      <div className="auction-heading">
+        <div><span>Property auction</span><h2>{space.name}</h2></div>
+        <b className="auction-seconds">{Math.ceil(remaining)}s</b>
+      </div>
+      <progress aria-label="Auction time remaining" max={auction.duration} value={remaining} />
+      <div className="auction-current" aria-live="polite">
+        <span>{leader ? "Highest bid" : "Opening bid"}</span>
+        <strong>{cashLabel(leader ? auction.highBid : auction.openingBid)}</strong>
+        <small>{leader ? `${leader.token} ${leader.name} is leading` : "Waiting for the first bid"}</small>
+      </div>
+      <form className="auction-bidding" onSubmit={(event) => {
+        event.preventDefault();
+        if (canBid && Number.isInteger(amount) && amount >= min && amount <= max) onBid(amount);
+      }}>
+        <div className="auction-stepper">
+          <button type="button" onClick={() => step(-1)} disabled={!canBid || amount <= min} aria-label="Decrease bid">−</button>
+          <label>
+            <span>$</span>
+            <input type="number" min={min} max={max} step={1} value={draft ?? min}
+              disabled={!canBid} aria-label="Your bid" onChange={(event) => setDraft(event.target.value)} />
+          </label>
+          <button type="button" onClick={() => step(1)} disabled={!canBid || amount >= max} aria-label="Increase bid">+</button>
+        </div>
+        <div className="auction-actions">
+          <button className="primary-button" disabled={!canBid || !Number.isInteger(amount) || amount < min || amount > max}>
+            Place bid
+          </button>
+          <button type="button" className="secondary-action" disabled={!connected || !inAuction || leading || remaining <= 0} onClick={onPass}>
+            Pass
+          </button>
+        </div>
+      </form>
+      <p className="auction-note">
+        {remaining <= 0 ? "Closing auction…" : leading ? "You’re the highest bidder." : !inAuction ? "Watching the auction." : max < min ? "Your cash is below the minimum bid." : `Available cash ${cashLabel(max)}`}
+      </p>
+    </section>
   );
 }

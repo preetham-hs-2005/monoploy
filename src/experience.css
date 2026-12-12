@@ -712,7 +712,7 @@ html[data-theme="dark"] .theme-picker,
 html[data-theme="dark"] .token-pick {
   border-color: var(--line);
 }
-html[data-theme="dark"] .tile {
+html[data-theme="dark"] .tile:not(.go-tile) {
   background: #202d3b;
   color: var(--ink);
 }
@@ -872,5 +872,203 @@ html[data-theme="dark"] .error-banner {
   }
   .deal-summary b {
     font-size: 11px;
+  }
+}
+
+.app-modal.title-deed-dialog {
+  width: min(377px, 100%);
+  padding: 0;
+}
+.title-deed-dialog > h2 {
+  margin: 0;
+  padding: 16px 54px 14px 16px;
+  font-size: 23px;
+  overflow-wrap: anywhere;
+}
+.title-deed-dialog > .space-description {
+  margin: 0;
+  padding: 0 16px 18px;
+}
+.deed-band,
+.deed-owner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.deed-band {
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--deed-group) 27%, var(--surface));
+  border-top: 5px solid var(--deed-group);
+}
+.deed-band > div,
+.deed-owner > div {
+  display: grid;
+  gap: 4px;
+}
+.deed-band > div:last-child {
+  text-align: right;
+}
+.deed-band span,
+.deed-owner > div > span {
+  font: 500 10px "DM Mono", monospace;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.deed-band strong {
+  text-transform: capitalize;
+}
+.deed-body {
+  padding: 12px 16px 16px;
+}
+.deed-owner {
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.deed-owner strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.deed-state {
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--deed-group) 17%, var(--surface));
+}
+.deed-body h3 {
+  margin: 10px 0 6px;
+}
+.rent-schedule,
+.deed-costs {
+  margin: 0;
+}
+.rent-schedule > div,
+.deed-costs > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.rent-schedule > div {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rent-schedule dt,
+.deed-costs dt {
+  color: var(--muted);
+}
+.rent-schedule dd,
+.deed-costs dd {
+  margin: 0;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.deed-costs,
+.deed-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 10px;
+}
+.deed-costs > div {
+  padding: 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--deed-group) 13%, var(--surface));
+}
+.deed-actions button {
+  min-height: 40px;
+  padding: 5px;
+}
+.trade-dialog {
+  width: min(740px, 100%);
+}
+.trade-dialog .trade-partner {
+  max-width: 320px;
+}
+.trade-dialog .trade-columns {
+  gap: 10px;
+}
+.trade-dialog .trade-columns > section {
+  min-width: 0;
+}
+.trade-cash {
+  display: grid;
+  gap: 5px;
+  padding: 9px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.trade-cash-value,
+.cash-range {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.trade-cash-input {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 116px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 700 16px "Space Grotesk", sans-serif;
+}
+.trade-cash-input input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.trade-cash input[type="range"] {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.cash-range {
+  color: var(--muted);
+  font-size: 10px;
+}
+.trade-dialog .trade-property {
+  min-height: 48px;
+}
+.trade-dialog .trade-property b {
+  font-size: 14px;
+}
+.trade-review p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.trade-dialog .modal-actions > button {
+  flex: 1;
+  min-height: 46px;
+  font-size: 14px;
+}
+.action-panel .trade-response .trade-accept {
+  min-height: 43px;
+  background: var(--accent);
+  color: var(--surface);
+  border-color: var(--accent);
+}
+.action-panel .trade-response .secondary-action {
+  min-height: 40px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-modal.title-deed-dialog,
+  .app-modal.trade-dialog {
+    animation: show-table-card .2s ease-out both;
+  }
+  @keyframes show-table-card {
+    from { opacity: 0; transform: translateY(7px) scale(.985); }
+    to { opacity: 1; transform: none; }
   }
 }

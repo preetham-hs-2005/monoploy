@@ -69,6 +69,54 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual([p['cash'] for p in self.room['players']],[1425,1575])
         self.assertTrue(game.public_room(self.room,'spectator')['deals'][0]['private'])
         with self.assertRaises(ValueError):game.execute(self.room,'guest',{'action':'accept_trade'})
+    def start_test_auction(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room.update(phase='buy', pendingSpace=3)
+        game.execute(self.room, 'host', {'action': 'decline'})
+
+    def test_auction_open_bids_rebids_and_non_turn_winner(self):
+        self.start_test_auction()
+        auction = self.room['auction']
+        self.assertEqual(auction['openingBid'], 10)
+        self.assertIsNone(self.room['turnDeadline'])
+        with self.assertRaisesRegex(ValueError, 'Bid at least'):
+            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 9})
+        old_deadline = auction['deadline']
+        with patch.object(game.time, 'time', return_value=old_deadline - 1):
+            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 10})
+        self.assertGreater(auction['deadline'], old_deadline)
+        game.execute(self.room, 'host', {'action': 'bid', 'amount': 11})
+        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 12})
+        self.assertEqual(self.room['currentPlayerId'], 'host')
+        self.assertEqual(self.room['players'][1]['cash'], 1500)
+        game.execute(self.room, 'host', {'action': 'pass_bid'})
+        self.assertEqual(self.room['owned']['3'], 'guest')
+        self.assertEqual(self.room['players'][1]['cash'], 1488)
+        self.assertEqual(self.room['phase'], 'end')
+        self.assertEqual(self.room['currentPlayerId'], 'host')
+        self.assertIsNotNone(self.room['turnDeadline'])
+
+    def test_auction_clock_settles_no_bids_even_with_unlimited_turns(self):
+        self.room['settings']['turnSeconds'] = 0
+        self.start_test_auction()
+        self.room['players'][0]['connected'] = True
+        self.room['auction']['deadline'] = time.time() - 1
+        with self.assertRaisesRegex(ValueError, 'closed'):
+            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 10})
+
+        async def run_clock():
+            task = asyncio.create_task(game.room_clock())
+            await asyncio.sleep(1.2)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+
+        asyncio.run(run_clock())
+        self.assertIsNone(self.room['auction'])
+        self.assertNotIn('3', self.room['owned'])
+        self.assertIn('stays with the Bank', self.room['lastAction'])
+        self.assertEqual(self.room['phase'], 'end')
+
     def test_disconnect_is_per_player_and_same_account_can_reconnect(self):
         with self.client.websocket_connect(f'/ws/{self.code}') as host:
             host.send_json({'type':'authenticate','playerId':'host','idToken':'account-a'})

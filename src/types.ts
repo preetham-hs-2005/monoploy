@@ -6,6 +6,9 @@ export type Space = {
   price?: number;
   color?: string;
   icon?: string;
+  amount?: number;
+  rents?: number[];
+  buildCost?: number;
 };
 export type Player = {
   id: string;
@@ -107,7 +110,10 @@ export type Room = {
   auction?: {
     space: number;
     highBid: number;
-    highBidder?: string;
+    highBidder: string | null;
+    openingBid: number;
+    deadline: number;
+    duration: number;
     bidders: string[];
   } | null;
   pendingTrade?: Trade | null;
