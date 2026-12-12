@@ -412,7 +412,22 @@ def settle_auction(room: dict[str, Any]) -> None:
     room["auction"] = None
     room["pendingSpace"] = None
     room["phase"] = "end"
+    if "_bankAuctions" in room:
+        continue_bank_auctions(room)
+    else:
+        reset_deadline(room)
+
+def continue_bank_auctions(room: dict[str, Any]) -> None:
+    queue = room["_bankAuctions"]
+    if queue["spaces"]:
+        start_auction(room, queue["spaces"].pop(0))
+        return
+    room.pop("_bankAuctions")
+    room["phase"] = queue["phase"]
+    room["pendingSpace"] = queue["pendingSpace"]
     reset_deadline(room)
+    if room["turnDeadline"] is not None and queue["timeLeft"] is not None:
+        room["turnDeadline"] = time.time() + queue["timeLeft"]
 
 def minimum_auction_bid(auction: dict[str, Any]) -> int:
     return auction["highBid"] + 1 if auction["highBid"] else auction["openingBid"]
@@ -431,6 +446,71 @@ def expire_auction(room: dict[str, Any], now: float) -> bool:
     settle_auction(room)
     return True
 
+def quit_game(room: dict[str, Any], player_id: str) -> None:
+    player = player_by_id(room, player_id)
+    if room["status"] != "playing" or not player or player.get("bankrupt"):
+        raise ValueError("Only active players can quit a match.")
+
+    returned = sorted(int(space) for space, owner in room["owned"].items() if owner == player_id)
+    for position in returned:
+        room["owned"].pop(str(position))
+        room["buildings"].pop(str(position), None)
+    room["mortgaged"] = [position for position in room["mortgaged"] if position not in returned]
+    player.update(cash=0, properties=[], getOutCards=0, bankrupt=True, quit=True, jailed=False, jailTurns=0)
+    add_log(room, f"{player['name']} quit. Their assets returned to the Bank.")
+
+    trade = room.get("pendingTrade")
+    if trade and player_id in (trade["fromId"], trade["toId"]):
+        room["pendingTrade"] = None
+        add_log(room, f"The pending trade involving {player['name']} was canceled.")
+
+    finish_if_one_left(room)
+    if room["status"] == "finished":
+        room.update(auction=None, debt=None, pendingSpace=None)
+        room.pop("_bankAuctions", None)
+        return
+
+    auction = room.get("auction")
+    queue = room.get("_bankAuctions")
+    if queue is None:
+        deadline = room.get("turnDeadline")
+        queue = {
+            "spaces": [],
+            "phase": "end" if auction else room["phase"],
+            "pendingSpace": None if auction else room.get("pendingSpace"),
+            "timeLeft": max(0, deadline - time.time()) if deadline else None,
+        }
+
+    leaving_active_turn = room["currentPlayerId"] == player_id
+    if leaving_active_turn:
+        if queue["phase"] == "buy" and queue["pendingSpace"] is not None:
+            returned.insert(0, queue["pendingSpace"])
+        room["currentPlayerId"] = next_alive(room, player_id)["id"]
+        room["turn"] += 1
+        room["extraRoll"] = False
+        room["doublesCount"] = 0
+        room["debt"] = None
+        queue.update(phase="roll", pendingSpace=None, timeLeft=None)
+        next_player = player_by_id(room, room["currentPlayerId"])
+        add_log(room, f"{next_player['name']}'s turn.")
+    elif (debt := room.get("debt")) and debt.get("creditorId") == player_id:
+        debt["creditorId"] = None
+        add_log(room, "The outstanding payment is now owed to the Bank.")
+
+    queue["spaces"].extend(returned)
+    if auction:
+        if queue["spaces"] or leaving_active_turn:
+            room["_bankAuctions"] = queue
+        if auction["highBidder"] == player_id:
+            add_log(room, "Bidding restarted after the highest bidder quit.")
+            start_auction(room, auction["space"])
+        else:
+            auction["bidders"] = [bidder for bidder in auction["bidders"] if bidder != player_id]
+            finish_if_no_challengers(room)
+    elif queue["spaces"] or leaving_active_turn:
+        room["_bankAuctions"] = queue
+        continue_bank_auctions(room)
+
 def require_turn(room: dict[str, Any], player_id: str, phase: str | None = None) -> dict[str, Any]:
     player = player_by_id(room, player_id)
     if not player or player.get("bankrupt"):
@@ -443,6 +523,9 @@ def require_turn(room: dict[str, Any], player_id: str, phase: str | None = None)
 
 def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -> None:
     action = packet.get("action")
+    if action == "quit_game":
+        quit_game(room, player_id)
+        return
     if action in ("rename", "choose_color", "settings"):
         p = player_by_id(room, player_id)
         if not p or room["status"] != "lobby":

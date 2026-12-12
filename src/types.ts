@@ -24,6 +24,7 @@ export type Player = {
   jailTurns?: number;
   getOutCards?: number;
   bankrupt?: boolean;
+  quit?: boolean;
 };
 export type Trade = {
   fromId: string;

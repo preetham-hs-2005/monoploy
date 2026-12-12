@@ -103,6 +103,7 @@ function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [quitOpen, setQuitOpen] = useState(false);
   const [portfolioId, setPortfolioId] = useState<string | null>(null);
   const [tradeModal, setTradeModal] = useState(false);
   const [tradePartner, setTradePartner] = useState("");
@@ -556,8 +557,8 @@ function App() {
     setPortfolioId(null);
     setSelectedSpace(null);
   };
-  const globalControls = (
-    <div className="global-controls">
+  const globalControlButtons = (
+    <>
       <button onClick={() => setRulesOpen(true)}>Rules</button>
       <button
         onClick={() => setDark(!dark)}
@@ -568,8 +569,9 @@ function App() {
       <button onClick={() => setAccountOpen(true)}>
         {user ? "Account & stats" : "Sign in"}
       </button>
-    </div>
+    </>
   );
+  const globalControls = <div className="global-controls">{globalControlButtons}</div>;
   const overlays = (
     <>
       {accountOpen && (
@@ -1130,6 +1132,17 @@ function App() {
       className={`game-shell ${expanded ? "board-focused" : ""} ${motionBusy ? "game-in-motion" : ""}`}
     >
       {overlays}
+      {quitOpen && room.status === "playing" && currentPlayer && !currentPlayer.bankrupt && (
+        <Modal title="Quit this game?" onClose={() => setQuitOpen(false)} className="quit-dialog">
+          <p>Your cash and assets go to the Bank. If two or more players remain, the Bank auctions your deeds. You give up your seat for this match.</p>
+          {moving && <p className="muted">You can quit as soon as the pawn stops moving.</p>}
+          {error && <p className="error-banner" role="alert">{error}</p>}
+          <div className="modal-actions">
+            <button className="secondary-action" onClick={() => setQuitOpen(false)}>Keep playing</button>
+            <button className="quit-confirm-button" disabled={!connected || moving} onClick={() => send("quit_game")}>Quit game</button>
+          </div>
+        </Modal>
+      )}
       <section className="game-layout">
         <aside className="table-rail" aria-label="Players and table tools">
           <a className="brand game-brand" href="/" aria-label="Monopoly World Tour home">
@@ -1163,7 +1176,7 @@ function App() {
                       <b>{p.name}</b>
                       <small id={`player-status-${i}`}>
                         {takingTurn ? (p.id === playerId ? "YOUR TURN" : "TAKING TURN") :
-                          p.bankrupt ? "BANKRUPT" : !p.connected ? "OFFLINE" :
+                          p.quit ? "LEFT GAME" : p.bankrupt ? "BANKRUPT" : !p.connected ? "OFFLINE" :
                           `${p.properties.length} ${(p.properties.length === 1 ? theme.singular : theme.plural).toUpperCase()}`}
                         {takingTurn && !p.connected && " · OFFLINE"}
                         {!takingTurn && p.id === playerId && " · YOU"}
@@ -1335,7 +1348,15 @@ function App() {
           }}
         >
           <summary aria-label="Game menu"><span aria-hidden="true" /></summary>
-          {globalControls}
+          <div className="global-controls">
+            {globalControlButtons}
+            {room.status === "playing" && currentPlayer && !currentPlayer.bankrupt && (
+              <button className="quit-menu-button" onClick={() => {
+                setError("");
+                setQuitOpen(true);
+              }}>Quit game</button>
+            )}
+          </div>
         </details>
         <aside className="action-rail" aria-label="Turn controls and table activity">
           <div className="board-size-controls" role="group" aria-label="Board size">
@@ -1371,6 +1392,17 @@ function App() {
               {error}
             </div>
           )}
+          {currentPlayer?.quit && (
+            <section className="action-panel quit-result" aria-label="You left the game">
+              <strong>You left the game</strong>
+              <p>Your assets are back with the Bank.</p>
+              <a href="/" onClick={() => {
+                if (localStorage.getItem("monopoly-last-room") === room.code) {
+                  localStorage.removeItem("monopoly-last-room");
+                }
+              }}>Back to home →</a>
+            </section>
+          )}
           {isMyTurn && (room.phase === "end" || (room.phase === "roll" && active?.jailed)) && (
             <div className="turn-card">
               <span className="section-kicker">{room.phase === "end" ? "TURN COMPLETE" : "IN JAIL"}</span>
@@ -1392,7 +1424,7 @@ function App() {
               )}
             </div>
           )}
-          {!auction && <div className="action-panel">
+          {!auction && !currentPlayer?.quit && <div className="action-panel">
             <div className="action-heading">
               <span className="section-kicker">YOUR MOVE</span>
               <span className="turn-status">

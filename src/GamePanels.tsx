@@ -112,6 +112,10 @@ export function Rules({ onClose }: { onClose: () => void }) {
           "Raise cash by selling buildings, mortgaging or trading. If you cannot pay, declare bankruptcy. The last solvent player wins.",
         ],
         [
+          "Leaving a game",
+          "At this table, quitting returns your assets to the Bank, clears mortgages, and auctions your deeds if at least two players remain.",
+        ],
+        [
           "Free Parking & taxes",
           "Free Parking awards no cash. Income Tax is $200 and Luxury Tax is $100. Tax and card payments go to the bank.",
         ],
@@ -178,9 +182,9 @@ export function Portfolio({
         </div>
       </div>
       <p className="muted">
-        {player.connected ? "Connected" : "Offline · Seat reserved"}
+        {player.quit ? "Left the game" : player.connected ? "Connected" : "Offline · Seat reserved"}
         {player.jailed ? " · In Jail" : ""}
-        {player.bankrupt ? " · Bankrupt" : ""}
+        {player.bankrupt && !player.quit ? " · Bankrupt" : ""}
       </p>
       {!indices.length && <p className="empty-note">No properties yet.</p>}
       <div className="portfolio-properties">

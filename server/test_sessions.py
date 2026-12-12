@@ -117,6 +117,63 @@ class SessionFeatures(unittest.TestCase):
         self.assertIn('stays with the Bank', self.room['lastAction'])
         self.assertEqual(self.room['phase'], 'end')
 
+    def add_third_player(self):
+        response = self.client.post(f'/api/rooms/{self.code}/join', json={
+            'playerId': 'third', 'seatKey': 't' * 32, 'name': 'Third',
+        })
+        self.assertEqual(response.status_code, 200)
+
+    def test_quit_returns_assets_and_ends_two_player_match(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        host, guest = self.room['players']
+        host.update(cash=800, properties=[1, 6], getOutCards=2)
+        self.room.update(owned={'1': 'host', '6': 'host'}, buildings={'1': 2}, mortgaged=[6])
+        game.execute(self.room, 'host', {'action': 'quit_game'})
+        self.assertTrue(host['quit'])
+        self.assertEqual((host['cash'], host['properties'], host['getOutCards']), (0, [], 0))
+        self.assertEqual((self.room['owned'], self.room['buildings'], self.room['mortgaged']), ({}, {}, []))
+        self.assertEqual(guest['cash'], 1500)
+        self.assertEqual(self.room['status'], 'finished')
+        self.assertIsNone(self.room['auction'])
+        with self.assertRaises(ValueError):
+            game.execute(self.room, 'host', {'action': 'quit_game'})
+
+    def test_quit_queues_deeds_and_resumes_another_players_purchase(self):
+        self.add_third_player()
+        game.execute(self.room, 'host', {'action': 'start'})
+        guest = self.room['players'][1]
+        guest['properties'] = [1, 6]
+        self.room.update(phase='buy', pendingSpace=3, owned={'1': 'guest', '6': 'guest'})
+        self.room['pendingTrade'] = {'fromId': 'third', 'toId': 'guest'}
+        self.room['turnDeadline'] = time.time() + 11
+        game.execute(self.room, 'guest', {'action': 'quit_game'})
+        self.assertIsNone(self.room['pendingTrade'])
+        self.assertEqual(self.room['auction']['space'], 1)
+        with self.assertRaises(ValueError):
+            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 10})
+        game.execute(self.room, 'third', {'action': 'bid', 'amount': 10})
+        game.execute(self.room, 'host', {'action': 'pass_bid'})
+        self.assertEqual(self.room['auction']['space'], 6)
+        game.execute(self.room, 'third', {'action': 'pass_bid'})
+        game.execute(self.room, 'host', {'action': 'pass_bid'})
+        self.assertEqual(self.room['owned'], {'1': 'third'})
+        self.assertEqual(self.room['currentPlayerId'], 'host')
+        self.assertEqual((self.room['phase'], self.room['pendingSpace']), ('buy', 3))
+        self.assertAlmostEqual(self.room['turnDeadline'] - time.time(), 11, delta=1)
+
+    def test_quitting_high_bidder_restarts_auction_and_passes_the_turn(self):
+        self.add_third_player()
+        self.start_test_auction()
+        game.execute(self.room, 'host', {'action': 'bid', 'amount': 20})
+        game.execute(self.room, 'host', {'action': 'quit_game'})
+        self.assertEqual(self.room['currentPlayerId'], 'guest')
+        self.assertIsNone(self.room['auction']['highBidder'])
+        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 10})
+        game.execute(self.room, 'third', {'action': 'pass_bid'})
+        self.assertEqual(self.room['owned'], {'3': 'guest'})
+        self.assertEqual(self.room['phase'], 'roll')
+        self.assertEqual(self.room['turn'], 2)
+
     def test_disconnect_is_per_player_and_same_account_can_reconnect(self):
         with self.client.websocket_connect(f'/ws/{self.code}') as host:
             host.send_json({'type':'authenticate','playerId':'host','idToken':'account-a'})
