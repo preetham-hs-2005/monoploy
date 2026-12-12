@@ -13,6 +13,10 @@ import {
 import "./experience.css";
 import "./App.css";
 import "./board.css";
+import "./tabletop.css";
+import { PropertyCard, Buildings } from "./PropertyCard";
+import { rentText } from "./rent";
+import { AuctionNotice, AuctionPanel } from "./AuctionPanel";
 import { Dice, Pawn } from "./gameMotion";
 import {
   PLAYER_COLORS,
@@ -216,7 +220,6 @@ function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [bid, setBid] = useState("");
   const [zoom, setZoom] = useState(1);
   const [expanded, setExpanded] = useState(false);
   const [selectedSpace, setSelectedSpace] = useState<number | null>(null);
@@ -1145,41 +1148,6 @@ function App() {
           {error}
         </div>
       )}
-      <section className="live-table-feed" aria-label="Live game activity">
-        <div className="feed-header">
-          <b>LIVE AT THE TABLE</b>
-          <button onClick={() => setDealsOpen(true)}>
-            Deals {room.pendingTrade ? "· Offer pending" : ""} ↗
-          </button>
-        </div>
-        <div className="feed-latest" aria-live="polite">
-          {room.lastAction || "Your table is ready."}
-        </div>
-        <details>
-          <summary>Recent activity</summary>
-          <div className="feed-history">
-            {room.log
-              .slice(-20)
-              .reverse()
-              .map((line, i) => (
-                <p key={i}>{line}</p>
-              ))}
-          </div>
-        </details>
-        {room.pendingTrade && (
-          <div className="pending-table-deal">
-            <TradeSummary trade={room.pendingTrade} room={room} />
-            {room.pendingTrade.fromId === playerId && (
-              <button
-                className="text-button"
-                onClick={() => send("cancel_trade")}
-              >
-                Withdraw offer
-              </button>
-            )}
-          </div>
-        )}
-      </section>
       <section className="game-layout">
         <aside className="player-rail">
           <div className="section-kicker">
@@ -1188,57 +1156,128 @@ function App() {
               {room.players.filter((p) => !p.bankrupt).length} PLAYERS
             </span>
           </div>
-          {room.players.map((p, i) => (
-            <div
-              key={p.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => !moving && setPortfolioId(p.id)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !moving) setPortfolioId(p.id);
-              }}
-              aria-label={`View ${p.name}'s portfolio`}
-              className={`player-card ${p.id === room.currentPlayerId ? "turn" : ""} ${p.bankrupt ? "eliminated" : ""}`}
-            >
-              <div
-                className="player-token"
-                style={{
-                  background:
-                    p.color || PLAYER_COLORS[i % PLAYER_COLORS.length],
-                }}
-              >
-                {p.token}
-                <span className="player-number">{i + 1}</span>
-              </div>
-              <div className="player-info">
-                <b>
-                  {p.name}
-                  {p.id === playerId ? " (you)" : ""}
-                </b>
-                <small>
-                  {p.id === room.currentPlayerId
-                    ? "YOUR TURN"
-                    : `${p.properties.length} ${(p.properties.length === 1 ? theme.singular : theme.plural).toUpperCase()}`}
-                </small>
-              </div>
-              <AnimatedCash amount={p.cash} />
-            </div>
-          ))}
+          <div className="table-roster">
+            <table className="players-table">
+              <thead>
+                <tr>
+                  <th scope="col">PLAYER</th>
+                  <th scope="col">CASH</th>
+                  <th scope="col">TIMER</th>
+                </tr>
+              </thead>
+              <tbody>
+                {room.players.map((p, i) => {
+                  const isPlaying =
+                    p.id === room.currentPlayerId && !p.bankrupt;
+                  const paused = room.phase === "debt";
+                  const remaining =
+                    secondsLeft === null
+                      ? "∞"
+                      : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
+                  return (
+                    <tr
+                      key={p.id}
+                      className={`${isPlaying ? "playing-row" : ""} ${p.bankrupt ? "eliminated" : ""}`}
+                      style={
+                        {
+                          "--player-color":
+                            p.color || PLAYER_COLORS[i % PLAYER_COLORS.length],
+                        } as React.CSSProperties
+                      }
+                    >
+                      <td>
+                        <button
+                          className="roster-player"
+                          disabled={moving}
+                          onClick={() => setPortfolioId(p.id)}
+                          aria-label={`View ${p.name}'s portfolio`}
+                        >
+                          <span className="roster-token">
+                            {p.token}
+                            <i>{i + 1}</i>
+                          </span>
+                          <span className="roster-name">
+                            <b>
+                              {p.name}
+                              {p.id === playerId ? " (you)" : ""}
+                            </b>
+                            <small
+                              className={isPlaying ? "playing-status" : ""}
+                            >
+                              {p.bankrupt
+                                ? "OUT"
+                                : isPlaying
+                                  ? p.connected
+                                    ? room.phase === "auction"
+                                      ? "● BIDDING"
+                                      : "● PLAYING"
+                                    : "● TURN · OFFLINE"
+                                  : p.connected
+                                    ? "Waiting"
+                                    : "Offline · Seat saved"}
+                            </small>
+                          </span>
+                        </button>
+                      </td>
+                      <td>
+                        <AnimatedCash amount={p.cash} />
+                        <small className="roster-assets">
+                          {p.properties.length} deeds
+                        </small>
+                      </td>
+                      <td
+                        className={`roster-timer ${isPlaying && secondsLeft !== null && secondsLeft < 15 ? "urgent" : ""}`}
+                      >
+                        <span
+                          aria-label={
+                            isPlaying
+                              ? paused
+                                ? "Timer paused"
+                                : secondsLeft === null
+                                  ? "Unlimited turn"
+                                  : `${secondsLeft} seconds remaining`
+                              : "Waiting for turn"
+                          }
+                        >
+                          {isPlaying
+                            ? paused
+                              ? "Paused"
+                              : moving
+                                ? "Moving"
+                                : remaining
+                            : "—"}
+                        </span>
+                        {isPlaying && (
+                          <div
+                            className={`timer-track ${moving || paused ? "timer-paused" : ""}`}
+                          >
+                            <i
+                              style={{
+                                width:
+                                  secondsLeft === null
+                                    ? "100%"
+                                    : `${Math.max(0, Math.min(100, (secondsLeft / (room.settings?.turnSeconds || 120)) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
           <div className="turn-card">
-            <div className="section-kicker">
-              CURRENT MOVE{" "}
-              {secondsLeft !== null && (
-                <b
-                  className={`turn-countdown ${secondsLeft < 15 ? "urgent" : ""}`}
-                >
-                  {secondsLeft}s
-                </b>
-              )}
-            </div>
+            <div className="section-kicker">TURN CONTROLS</div>
             <div className="turn-name">
-              {active?.id === playerId
-                ? "Your turn to move"
-                : `${active?.name || "Waiting"}'s turn`}
+              {room.phase === "auction"
+                ? active?.id === playerId
+                  ? "Your auction bid"
+                  : `${active?.name || "Player"} is bidding`
+                : active?.id === playerId
+                  ? "Your turn to move"
+                  : `${active?.name || "Waiting"}'s turn`}
             </div>
             <div className="dice-row">
               <Dice values={room.dice} rolling={rolling} />
@@ -1275,13 +1314,9 @@ function App() {
               )
             )}
             {room.currentPlayerId === playerId && room.phase === "end" && (
-              <button
-                className="primary-button roll-button"
-                disabled={moving}
-                onClick={() => send("end_turn")}
-              >
-                END TURN <span>→</span>
-              </button>
+              <p className="muted" role="status">
+                The next turn starts automatically.
+              </p>
             )}
           </div>
           <button
@@ -1386,10 +1421,45 @@ function App() {
                       </div>
                     </div>
                   )}
-                  <div className="center-sub">ROLL · DEAL · DOMINATE</div>
-                  <div className="center-turn">
-                    {room.lastAction || "The next big move starts here."}
-                  </div>
+                  <AuctionNotice room={room} playerId={playerId} send={send} />
+                  <section
+                    className="live-table-feed"
+                    aria-label="Live game activity"
+                  >
+                    <div className="feed-header">
+                      <b>LIVE AT THE TABLE</b>
+                      <button onClick={() => setDealsOpen(true)}>
+                        Deals {room.pendingTrade ? "· Offer pending" : ""} ↗
+                      </button>
+                    </div>
+                    <div className="feed-latest" aria-live="polite">
+                      {room.lastAction || "Your table is ready."}
+                    </div>
+                    <details open>
+                      <summary>Recent activity</summary>
+                      <div className="feed-history">
+                        {room.log
+                          .slice(-20)
+                          .reverse()
+                          .map((line, i) => (
+                            <p key={i}>{line}</p>
+                          ))}
+                      </div>
+                    </details>
+                    {room.pendingTrade && (
+                      <div className="pending-table-deal">
+                        <TradeSummary trade={room.pendingTrade} room={room} />
+                        {room.pendingTrade.fromId === playerId && (
+                          <button
+                            className="text-button"
+                            onClick={() => send("cancel_trade")}
+                          >
+                            Withdraw offer
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </section>
                 </div>
                 {board.map((space, i) => (
                   <BoardTile
@@ -1439,6 +1509,13 @@ function App() {
                 <h2>{rolling ? "Rolling the dice…" : "On the move…"}</h2>
                 <p>The landing is revealed when the pawn reaches its space.</p>
               </div>
+            ) : room.phase === "auction" && room.auction ? (
+              <AuctionPanel
+                key={room.auction.id || room.auction.space}
+                room={room}
+                playerId={playerId}
+                send={send}
+              />
             ) : room.phase === "debt" &&
               room.debt?.payerId === playerId &&
               selectedSpace === null ? (
@@ -1548,8 +1625,18 @@ function App() {
                   </div>
                 </div>
                 <p className="action-copy">
-                  Looks like a chance to claim a piece of the board.
+                  Base rent {purchaseDeed ? rentText(purchaseDeed) : "—"}
+                  {purchaseDeed?.buildCost
+                    ? ` · Houses $${purchaseDeed.buildCost} each`
+                    : ""}
+                  .
                 </p>
+                <button
+                  className="text-button"
+                  onClick={() => setSelectedSpace(purchaseSpace)}
+                >
+                  View full property card
+                </button>
                 <div className="price-line">
                   <span>BUY IT FOR</span>
                   <b>{money(purchaseDeed?.price || 0)}</b>
@@ -1563,38 +1650,6 @@ function App() {
                 </button>
                 <button className="text-button" onClick={() => send("decline")}>
                   Pass and start an auction
-                </button>
-              </>
-            ) : room.phase === "auction" &&
-              room.currentPlayerId === playerId ? (
-              <>
-                <h2>Going once…</h2>
-                <p className="action-copy">
-                  Bid for {board[room.auction?.space || 0]?.name}. Highest bid:{" "}
-                  {money(room.auction?.highBid || 0)}
-                </p>
-                <div className="bid-row">
-                  <span>$</span>
-                  <input
-                    inputMode="numeric"
-                    value={bid}
-                    onChange={(e) => setBid(e.target.value.replace(/\D/g, ""))}
-                    placeholder="Your bid"
-                  />
-                  <button
-                    onClick={() => {
-                      send("bid", { amount: Number(bid) });
-                      setBid("");
-                    }}
-                  >
-                    BID
-                  </button>
-                </div>
-                <button
-                  className="text-button"
-                  onClick={() => send("pass_bid")}
-                >
-                  Pass
                 </button>
               </>
             ) : (
@@ -1616,46 +1671,18 @@ function App() {
             )}
           </div>
           {selectedDeed && !moving && (
-            <div
-              className="inspection-panel"
-              style={
-                {
-                  "--deed-color":
-                    GROUP_COLORS[selectedDeed.group || ""] ||
-                    selectedDeed.color ||
-                    "#d9cda9",
-                } as React.CSSProperties
-              }
-            >
-              <span className="section-kicker">SELECTED SPACE</span>
-              <h3>{selectedDeed.name}</h3>
-              {selectedDeed.price && (
-                <div className="inspection-price">
-                  <span>Price</span>
-                  <b>{money(selectedDeed.price)}</b>
+            <>
+              <PropertyCard
+                space={selectedDeed}
+                level={selectedLevel}
+                mortgaged={selectedMortgage}
+                owner={room.players.find((p) => p.id === selectedOwner)?.name}
+              />
+              {!selectedDeed.price && (
+                <div className="inspection-panel">
+                  <h3>{selectedDeed.name}</h3>
+                  <p className="muted">Public board space</p>
                 </div>
-              )}
-              <div className="inspection-owner">
-                <span>Owner</span>
-                <b>
-                  {room.players.find((p) => p.id === selectedOwner)?.name ||
-                    (selectedDeed.price ? "Unowned · Bank" : "Public space")}
-                </b>
-              </div>
-              {selectedDeed.group && (
-                <div className="inspection-group">
-                  <i style={{ background: GROUP_COLORS[selectedDeed.group] }} />
-                  {selectedDeed.group.replace("-", " ")} group
-                </div>
-              )}
-              {selectedOwner && (
-                <small>
-                  {selectedMortgage
-                    ? "Mortgaged · No rent due"
-                    : selectedLevel === 5
-                      ? "Hotel built"
-                      : `${selectedLevel} houses`}
-                </small>
               )}
               <button
                 className="text-button"
@@ -1663,7 +1690,7 @@ function App() {
               >
                 Close details
               </button>
-            </div>
+            </>
           )}
           <div className="rules-note">
             CLASSIC BOARD <span>·</span> CORE RULES
@@ -1710,7 +1737,7 @@ function BoardTile({
   return (
     <button
       type="button"
-      className={`tile ${corner ? "corner" : "edge"} ${property ? "property-tile" : "special-tile"} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${players.some((p) => p.id === current && p.position === index) ? "active-tile" : ""}`}
+      className={`tile ${corner ? "corner" : "edge"} ${col === 1 || col === 11 ? "side-tile" : "horizontal-tile"} ${buildings ? "developed-tile" : ""} ${property ? "property-tile" : "special-tile"} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${players.some((p) => p.id === current && p.position === index) ? "active-tile" : ""}`}
       style={
         {
           "--tile-color": color,
@@ -1719,7 +1746,7 @@ function BoardTile({
         } as React.CSSProperties
       }
       onClick={onSelect}
-      aria-label={`${space.name}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}`}
+      aria-label={`${space.name}${space.price && !owner ? `, price $${space.price}` : ""}${owner ? `, owned by ${owner.name}, rent ${rentText(space)}` : ""}${buildings ? (buildings === 5 ? ", 1 hotel" : `, ${buildings} houses`) : ""}`}
       aria-pressed={selected}
     >
       {space.type === "company" && (
@@ -1729,12 +1756,36 @@ function BoardTile({
         <span className={property ? "tile-mark" : "special-icon"}>
           {COMPANY_MARKS[space.name] || space.icon || "✦"}
         </span>
-        <b className={property ? "tile-name" : "special-name"}>{space.name}</b>
-        {space.price && <small>${space.price}</small>}
-        {buildings > 0 && (
-          <span className="tile-buildings">
-            {buildings === 5 ? "▥ HOTEL" : "⌂".repeat(buildings)}
+        <b className={property ? "tile-name" : "special-name"}>
+          {space.name === "Starbucks" ? (
+            <>
+              Star
+              <wbr />
+              bucks
+            </>
+          ) : space.name === "McDonald’s" ? (
+            <>
+              Mc
+              <wbr />
+              Donald’s
+            </>
+          ) : (
+            space.name
+          )}
+        </b>
+        {property && (
+          <span
+            className={`tile-amount ${owner ? "tile-rent" : "tile-value"} ${mortgaged ? "rent-disabled" : ""}`}
+          >
+            {owner
+              ? mortgaged
+                ? "No rent"
+                : `Rent ${rentText(space)}`
+              : money(space.price || 0)}
           </span>
+        )}
+        {buildings > 0 && (
+          <Buildings className="tile-buildings" level={buildings} />
         )}
         {mortgaged && <span className="tile-mortgage">MORTGAGED</span>}
       </div>

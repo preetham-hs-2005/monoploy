@@ -83,7 +83,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         ],
         [
           "Buying & auctions",
-          "Buy an unowned property at its printed price, or decline to start an auction. The player who declined can still bid.",
+          "Buy an unowned property at its printed price, or decline to announce an auction to everyone. Auctions open at the property value; raise in $10 multiples. Players keep bidding until everyone else passes. The player who declined can still bid. Turns advance automatically after purchases, auction results and resolved landings; doubles grant another roll.",
         ],
         [
           "Rent & color sets",

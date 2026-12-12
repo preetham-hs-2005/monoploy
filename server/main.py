@@ -15,6 +15,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 if __package__:
@@ -87,15 +88,20 @@ BOARD: list[dict[str, Any]] = [
     {"name": "Luxury Tax", "type": "tax", "amount": 100, "icon": "▤"},
     {"name": "NVIDIA", "type": "company", "group": "dark-blue", "price": 400, "color": COLORS["dark-blue"]},
 ]
-RENTS = {
-    "brown": [2, 10, 30, 90, 160, 250], "light-blue": [6, 30, 90, 270, 400, 550],
-    "pink": [10, 50, 150, 450, 625, 750], "orange": [14, 70, 200, 550, 750, 950],
-    "red": [18, 90, 250, 700, 875, 1050], "yellow": [22, 110, 330, 800, 975, 1150],
-    "green": [26, 130, 390, 900, 1100, 1275], "dark-blue": [50, 200, 600, 1400, 1700, 2000],
+# Classic US title deed rents, indexed by board position: base, 1–4 houses, hotel.
+DEED_RENTS = {
+    1: [2,10,30,90,160,250], 3: [4,20,60,180,320,450],
+    6: [6,30,90,270,400,550], 8: [6,30,90,270,400,550], 9: [8,40,100,300,450,600],
+    11: [10,50,150,450,625,750], 13: [10,50,150,450,625,750], 14: [12,60,180,500,700,900],
+    16: [14,70,200,550,750,950], 18: [14,70,200,550,750,950], 19: [16,80,220,600,800,1000],
+    21: [18,90,250,700,875,1050], 23: [18,90,250,700,875,1050], 24: [20,100,300,750,925,1100],
+    26: [22,110,330,800,975,1150], 27: [22,110,330,800,975,1150], 29: [24,120,360,850,1025,1200],
+    31: [26,130,390,900,1100,1275], 32: [26,130,390,900,1100,1275], 34: [28,150,450,1000,1200,1400],
+    37: [35,175,500,1100,1300,1500], 39: [50,200,600,1400,1700,2000],
 }
 for group, positions in GROUPS.items():
     for position in positions:
-        PROPERTY_INFO[position] = (group, BOARD[position]["price"], RENTS[group], {"brown": 50, "light-blue": 50, "pink": 100, "orange": 100, "red": 150, "yellow": 150, "green": 200, "dark-blue": 200}[group])
+        PROPERTY_INFO[position] = (group, BOARD[position]["price"], DEED_RENTS[position], {"brown":50,"light-blue":50,"pink":100,"orange":100,"red":150,"yellow":150,"green":200,"dark-blue":200}[group])
 
 TOKENS = ["🚀", "🦊", "🐸", "🐙", "🦄", "🐼", "🐝", "🦖"]
 CHANCE = [
@@ -135,11 +141,47 @@ rooms: dict[str, dict[str, Any]] = load_rooms()
 connections: dict[str, set[WebSocket]] = {}
 connection_players: dict[WebSocket, str] = {}
 lock = asyncio.Lock()
+handoff_id = os.getenv("DEPLOY_HANDOFF")
+deployment_ready = not handoff_id
+
+async def deployment_handoff():
+    """Do not write saved rooms until the previous revision has stopped."""
+    global deployment_ready
+    if not handoff_id:
+        return
+    if db is None:
+        raise RuntimeError("A deployment handoff requires Firestore.")
+    while True:
+        try:
+            control = await asyncio.to_thread(
+                lambda: db.collection("monopoly_deployments").document(handoff_id).get().to_dict()
+            )
+        except Exception as error:
+            print(f"Waiting for deployment handoff: {type(error).__name__}", flush=True)
+            await asyncio.sleep(2)
+            continue
+        if control and control.get("released"):
+            saved = await asyncio.to_thread(load_rooms)
+            now = time.time()
+            async with lock:
+                rooms.clear()
+                rooms.update(saved)
+                for room in rooms.values():
+                    if room.get("status") == "playing":
+                        room["_clockPausedAt"] = now
+                        if room.get("turnDeadline"):
+                            room["_pausedSeconds"] = max(1, room["turnDeadline"] - control.get("pausedAt", now))
+                deployment_ready = True
+            return
+        await asyncio.sleep(1)
+
 @asynccontextmanager
 async def lifespan(app):
     task = asyncio.create_task(room_clock())
+    handoff = asyncio.create_task(deployment_handoff())
     yield
     task.cancel()
+    handoff.cancel()
     try:
         await task
     except asyncio.CancelledError:
@@ -150,6 +192,8 @@ app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http
 
 @app.middleware("http")
 async def no_cached_game_state(request, call_next):
+    if not deployment_ready and request.url.path.startswith("/api/") and request.url.path != "/api/health":
+        return JSONResponse({"detail": "Updating the game. Your table is saved; reconnecting shortly."}, status_code=503, headers={"Retry-After": "2", "Cache-Control": "no-store"})
     response = await call_next(request)
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
@@ -165,6 +209,8 @@ class JoinRoom(CreateRoom):
     pass
 
 def save_rooms() -> None:
+    if not deployment_ready:
+        raise RuntimeError("Saved games are locked during deployment handoff.")
     if db is not None:
         for code, room in rooms.items():
             db.collection("monopoly_rooms").document(code).set(room)
@@ -217,6 +263,9 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
     if trade and not trade.get("shared", True) and viewer_id not in (trade["fromId"], trade["toId"]):
         result["pendingTrade"] = {"fromId": trade["fromId"], "toId": trade["toId"], "private": True}
     result["deals"] = [deal if deal.get("shared", True) or viewer_id in (deal["fromId"], deal["toId"]) else {"fromId": deal["fromId"], "toId": deal["toId"], "private": True, "status": deal.get("status")} for deal in room.get("deals", [])]
+    result['board'] = [deed_details(room, i) for i in range(len(room['board']))]
+    if room.get("auction"):
+        result["auction"] = {**room["auction"], "minimumBid": auction_minimum_bid(room), "increment": 10}
     return result
 
 def player_by_id(room: dict[str, Any], player_id: str) -> dict[str, Any] | None:
@@ -276,6 +325,30 @@ def rent_for(room: dict[str, Any], position: int, dice_total: int) -> int:
         count = sum(1 for i, s in enumerate(room['board']) if s["type"] == "utility" and room["owned"].get(str(i)) == owner)
         return dice_total * (10 if count == 2 else 4)
     return 0
+
+def deed_details(room, position):
+    space = dict(room['board'][position])
+    if space['type'] not in ('company', 'railroad', 'utility'):
+        return space
+    space['mortgageValue'] = space['price'] // 2
+    owner = room['owned'].get(str(position))
+    mortgaged = position in room.get('mortgaged', [])
+    if position in PROPERTY_INFO:
+        group, _, rents, cost = PROPERTY_INFO[position]
+        space.update({'rents': rents, 'buildCost': cost, 'setRent': rents[0] * 2})
+        space['currentRent'] = rent_for(room, position, 0) if owner else rents[0]
+    elif space['type'] == 'railroad':
+        space['rents'] = [25,50,100,200]
+        space['currentRent'] = rent_for(room, position, 0) if owner else 25
+    else:
+        count = sum(1 for i,s in enumerate(room['board']) if s['type']=='utility' and room['owned'].get(str(i))==owner) if owner else 1
+        space['rentMultiplier'] = 10 if count == 2 else 4
+        space['currentRent'] = None
+    if mortgaged:
+        space['currentRent'] = 0
+        space['rentMultiplier'] = 0
+    return space
+
 
 def transfer_or_bankrupt(room: dict[str, Any], payer: dict[str, Any], amount: int, creditor: dict[str, Any] | None, why: str) -> None:
     if amount <= 0:
@@ -357,16 +430,28 @@ def land_on(room: dict[str, Any], player: dict[str, Any], dice_total: int) -> No
 
 def start_auction(room: dict[str, Any]) -> None:
     ids = [p["id"] for p in alive(room)]
-    room["auction"] = {"space": room["pendingSpace"], "highBid": 0, "highBidder": None, "bidders": ids}
+    position = room["pendingSpace"]
+    room["auctionOwner"] = room["currentPlayerId"]
+    room["auction"] = {"id": str(uuid.uuid4()), "space": position, "highBid": 0, "highBidder": None, "bidders": ids}
     room["phase"] = "auction"
-    room["currentPlayerId"] = room["currentPlayerId"]
-    add_log(room, f"Auction started for {room['board'][room['pendingSpace']]['name']}.")
+    room["currentPlayerId"] = ids[0]
+    space = room["board"][position]
+    add_log(room, f"AUCTION: {space['name']} is open to everyone. Opening bid ${space['price']}; bids increase in $10 multiples.")
 
-def advance_auction(room: dict[str, Any], bidder_id: str) -> None:
+def auction_minimum_bid(room: dict[str, Any]) -> int:
     auction = room["auction"]
-    auction["bidders"] = [p for p in auction["bidders"] if p != bidder_id]
-    if auction["bidders"]:
-        room["currentPlayerId"] = auction["bidders"][0]
+    price = room["board"][auction["space"]]["price"]
+    return max(price, (auction.get("highBid", 0) // 10 + 1) * 10)
+
+def advance_auction(room: dict[str, Any], bidder_id: str, passed: bool = True) -> None:
+    auction = room["auction"]
+    if passed:
+        auction["bidders"] = [p for p in auction["bidders"] if p != bidder_id]
+    challengers = [pid for pid in auction["bidders"] if pid != auction.get("highBidder")]
+    if challengers:
+        order = [p["id"] for p in room["players"]]
+        start = order.index(bidder_id)
+        room["currentPlayerId"] = next(order[(start + n) % len(order)] for n in range(1, len(order) + 1) if order[(start + n) % len(order)] in challengers)
         return
     winner_id = auction.get("highBidder")
     if winner_id:
@@ -626,10 +711,8 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
     if action == "decline":
         p = require_turn(room, player_id, "buy")
         text = str(room.get("pendingSpace") if room.get("pendingSpace") is not None else p["position"])
-        room["pendingSpace"] = int(text); room["auctionOwner"] = p["id"]
-        room["phase"] = "auction"; room["auction"] = {"space": int(text), "highBid": 0, "highBidder": None, "bidders": [x["id"] for x in alive(room)]}
-        room["currentPlayerId"] = room["auction"]["bidders"][0]
-        add_log(room, f"Auction started for {room['board'][int(text)]['name']}.")
+        room["pendingSpace"] = int(text)
+        start_auction(room)
         return
     if action in ("bid", "pass_bid"):
         if room.get("phase") != "auction" or not room.get("auction"):
@@ -637,16 +720,19 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         p = require_turn(room, player_id, "auction")
         auction = room["auction"]
         if player_id not in auction["bidders"]:
-            raise ValueError("You have already passed or bid.")
+            raise ValueError("You have already passed on this auction.")
         if action == "bid":
             amount = int(packet.get("amount", 0))
-            if amount <= auction["highBid"] or amount > p["cash"]:
-                raise ValueError("Your bid must be higher than the current bid and within your cash.")
+            minimum = auction_minimum_bid(room)
+            if amount < minimum or amount % 10:
+                raise ValueError(f"Bid at least ${minimum}, in $10 multiples.")
+            if amount > p["cash"]:
+                raise ValueError("Your bid must be within your available cash.")
             auction["highBid"] = amount; auction["highBidder"] = p["id"]
             add_log(room, f"{p['name']} bids ${amount} for {room['board'][auction['space']]['name']}.")
         else:
             add_log(room, f"{p['name']} passes on the auction.")
-        advance_auction(room, p["id"])
+        advance_auction(room, p["id"], passed=action == "pass_bid")
         return
     if action == "end_turn":
         p = require_turn(room, player_id, "end")
@@ -735,7 +821,7 @@ def money(value: int) -> str:
 
 @app.get("/api/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "Monopoly World Tour"}
+    return {"status": "ok" if deployment_ready else "handoff", "service": "Monopoly World Tour", "revision": os.getenv("K_REVISION", "local")}
 
 def account_for_seat(room, player_id):
     return room.get("_seatAccounts", {}).get(player_id)
@@ -779,8 +865,10 @@ def execute(room, player_id, packet):
         if room.get("turnDeadline"):
             room["turnDeadline"] += duration
         accounts.increment(account_for_seat(room, player_id), turnsPlayed=1)
+    elif room.get("status") == "playing" and room.get("phase") == "end":
+        apply_action(room, room["currentPlayerId"], {"action": "end_turn"})
     room["lastEvent"] = event
-    if action == "start" or old_turn != room.get("turn") or before.get("currentPlayerId") != room.get("currentPlayerId"):
+    if action in ("start", "end_turn", "decline", "bid", "pass_bid") or old_turn != room.get("turn") or before.get("currentPlayerId") != room.get("currentPlayerId") or (before.get("phase") != "roll" and room.get("phase") == "roll"):
         reset_deadline(room)
     if room["phase"] == "debt" or room["status"] == "finished":
         room["turnDeadline"] = None
@@ -871,6 +959,8 @@ async def get_room(code: str):
 @app.websocket("/ws/{code}")
 async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatKey: str = ""):
     await websocket.accept()
+    while not deployment_ready:
+        await asyncio.sleep(.25)
     uid = None
     try:
         if not playerId:
@@ -896,7 +986,11 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
     async with lock:
         player_by_id(room, playerId)["connected"] = True
         if room.pop("_clockPausedAt", None):
-            reset_deadline(room)
+            remaining = room.pop("_pausedSeconds", None)
+            if remaining is not None and room.get("turnDeadline"):
+                room["turnDeadline"] = time.time() + remaining
+            else:
+                reset_deadline(room)
         save_rooms()
     await broadcast(room_code)
     try:
@@ -943,6 +1037,8 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
 async def room_clock():
     while True:
         await asyncio.sleep(1)
+        if not deployment_ready:
+            continue
         changed = []
         async with lock:
             now = time.time()
@@ -957,6 +1053,10 @@ async def room_clock():
                     if not room.get("_clockPausedAt"):
                         room["_clockPausedAt"] = now
                         changed.append(code)
+                    continue
+                if room["status"] == "playing" and room.get("phase") == "end":
+                    execute(room, room["currentPlayerId"], {"action": "end_turn"})
+                    changed.append(code)
                     continue
                 if room["status"] != "playing" or not room.get("turnDeadline") or now < room["turnDeadline"]:
                     continue

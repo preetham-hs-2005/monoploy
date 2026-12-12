@@ -29,5 +29,5 @@ server/data/rooms.json
 server/data/profiles.json
 .playwright-cli/
 output/playwright/
-
+output/deployment/
 .firebase/

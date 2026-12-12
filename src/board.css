@@ -756,7 +756,7 @@
     transform: scale(1.12);
   }
   100% {
-    color: #385344;
+    color: var(--cash-color, var(--ink));
     transform: scale(1);
   }
 }

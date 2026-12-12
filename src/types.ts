@@ -6,6 +6,12 @@ export type Space = {
   price?: number;
   color?: string;
   icon?: string;
+  rents?: number[];
+  setRent?: number;
+  buildCost?: number;
+  mortgageValue?: number;
+  currentRent?: number | null;
+  rentMultiplier?: number;
 };
 export type Player = {
   id: string;
@@ -105,10 +111,13 @@ export type Room = {
   dice?: number[] | null;
   lastAction?: string;
   auction?: {
+    id?: string;
     space: number;
     highBid: number;
     highBidder?: string;
     bidders: string[];
+    minimumBid?: number;
+    increment?: number;
   } | null;
   pendingTrade?: Trade | null;
   debt?: Debt | null;

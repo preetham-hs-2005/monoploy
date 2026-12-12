@@ -1,6 +1,8 @@
 import time
 import asyncio
 import unittest
+from copy import deepcopy
+from unittest.mock import MagicMock
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from . import main as game
@@ -87,6 +89,29 @@ class SessionFeatures(unittest.TestCase):
         game.finish_if_one_left(self.room)
         wins=[c for c in self.stats.call_args_list if c.kwargs.get('wins')]
         self.assertEqual(len(wins),1)
+    def test_deed_rents_follow_each_property_and_development(self):
+        self.assertEqual(game.deed_details(self.room,3)['rents'],[4,20,60,180,320,450])
+        self.assertEqual(game.deed_details(self.room,37)['rents'][0],35)
+        self.room['owned']={'1':'host','3':'host'}
+        self.assertEqual(game.deed_details(self.room,3)['currentRent'],8)
+        self.room['buildings']={'1':2,'3':2}
+        self.assertEqual(game.deed_details(self.room,3)['currentRent'],60)
+        self.assertEqual(game.rent_for(self.room,3,7),60)
+        self.room['buildings']={'1':5,'3':5}
+        self.assertEqual(game.deed_details(self.room,3)['currentRent'],450)
+        self.room['mortgaged']=[3]
+        self.assertEqual(game.deed_details(self.room,3)['currentRent'],0)
+        self.assertEqual(game.deed_details(self.room,3)['buildCost'],50)
+        self.assertEqual(game.deed_details(self.room,3)['mortgageValue'],30)
+    def test_transport_and_utility_cards_match_rent_engine(self):
+        self.room['owned']={'5':'host','15':'host','25':'host','12':'guest','28':'guest'}
+        self.assertEqual(game.deed_details(self.room,5)['currentRent'],100)
+        self.assertEqual(game.rent_for(self.room,5,7),100)
+        self.assertEqual(game.deed_details(self.room,12)['rentMultiplier'],10)
+        self.assertEqual(game.rent_for(self.room,12,7),70)
+        self.room['mortgaged']=[12]
+        self.assertEqual(game.deed_details(self.room,12)['rentMultiplier'],0)
+        self.assertEqual(game.rent_for(self.room,12,7),0)
     def test_expired_turn_is_advanced_by_server(self):
         game.execute(self.room,'host',{'action':'settings','startingCash':1500,'turnSeconds':30})
         game.execute(self.room,'host',{'action':'start'})
@@ -116,5 +141,97 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual(self.room['phase'],'roll')
         self.assertIsNone(self.room['dice'])
         self.assertIn('_clockPausedAt',self.room)
+
+    def prepare_purchase(self, position=3):
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room['players'][0]['position'] = position
+        self.room['pendingSpace'] = position
+        self.room['phase'] = 'buy'
+
+    def test_auction_floor_rounds_and_ten_dollar_steps(self):
+        self.prepare_purchase()
+        game.execute(self.room, 'host', {'action': 'decline'})
+        public = game.public_room(self.room, 'guest')
+        self.assertEqual(public['auction']['minimumBid'], 60)
+        self.assertIn('Opening bid $60', public['lastAction'])
+        for amount in (50, 65):
+            with self.assertRaises(ValueError):
+                game.execute(self.room, 'host', {'action': 'bid', 'amount': amount})
+        game.execute(self.room, 'host', {'action': 'bid', 'amount': 60})
+        self.assertEqual(self.room['currentPlayerId'], 'guest')
+        self.assertEqual(game.public_room(self.room)['auction']['minimumBid'], 70)
+        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 70})
+        self.assertEqual(self.room['currentPlayerId'], 'host')
+        game.execute(self.room, 'host', {'action': 'bid', 'amount': 80})
+        game.execute(self.room, 'guest', {'action': 'pass_bid'})
+        self.assertIsNone(self.room['auction'])
+        self.assertEqual(self.room['owned']['3'], 'host')
+        self.assertEqual(self.room['players'][0]['cash'], 1420)
+        self.assertEqual(self.room['players'][1]['cash'], 1500)
+        self.assertEqual(self.room['currentPlayerId'], 'guest')
+        self.assertEqual(self.room['phase'], 'roll')
+        self.assertEqual(self.room['turn'], 2)
+        purchases = [call for call in self.stats.call_args_list if call.kwargs.get('propertiesBought')]
+        self.assertEqual(len(purchases), 1)
+
+    def test_all_pass_keeps_property_unowned_and_advances(self):
+        self.prepare_purchase()
+        game.execute(self.room, 'host', {'action': 'decline'})
+        game.execute(self.room, 'host', {'action': 'pass_bid'})
+        game.execute(self.room, 'guest', {'action': 'pass_bid'})
+        self.assertEqual(self.room['owned'], {})
+        self.assertEqual(self.room['currentPlayerId'], 'guest')
+        self.assertEqual(self.room['phase'], 'roll')
+
+    def test_purchase_advances_automatically_but_doubles_roll_again(self):
+        self.prepare_purchase()
+        game.execute(self.room, 'host', {'action': 'buy'})
+        self.assertEqual(self.room['currentPlayerId'], 'guest')
+        self.assertEqual(self.room['phase'], 'roll')
+        self.assertEqual(self.room['owned']['3'], 'host')
+        self.room['currentPlayerId'] = 'host'
+        self.room['pendingSpace'] = 6
+        self.room['phase'] = 'buy'
+        self.room['extraRoll'] = True
+        game.execute(self.room, 'host', {'action': 'buy'})
+        self.assertEqual(self.room['currentPlayerId'], 'host')
+        self.assertEqual(self.room['phase'], 'roll')
+        self.assertFalse(self.room['extraRoll'])
+
+    def test_resolved_landing_advances_only_after_animation(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room['players'][0]['connected'] = True
+        with patch.object(game.random, 'randint', side_effect=[1, 3]):
+            game.execute(self.room, 'host', {'action': 'roll'})
+        self.assertEqual(game.public_room(self.room)['phase'], 'moving')
+        self.assertEqual(self.room['currentPlayerId'], 'host')
+        self.room['_revealAt'] = time.time() - 1
+        async def advance_clock():
+            task = asyncio.create_task(game.room_clock())
+            await asyncio.sleep(1.1)
+            task.cancel()
+            try: await task
+            except asyncio.CancelledError: pass
+        asyncio.run(advance_clock())
+        self.assertEqual(self.room['currentPlayerId'], 'guest')
+        self.assertEqual(self.room['players'][0]['cash'], 1300)
+        self.assertEqual(self.room['phase'], 'roll')
+
+    def test_handoff_reloads_latest_saved_game_without_resetting_it(self):
+        self.prepare_purchase()
+        self.room['owned'] = {'1': 'host'}
+        self.room['buildings'] = {'1': 2}
+        self.room['players'][0]['cash'] = 1234
+        self.room['players'][0]['properties'] = [1]
+        saved = deepcopy(self.room)
+        control = MagicMock()
+        control.collection.return_value.document.return_value.get.return_value.to_dict.return_value = {'released': True, 'pausedAt': time.time()}
+        with patch.object(game, 'handoff_id', 'test-handoff'), patch.object(game, 'deployment_ready', False), patch.object(game, 'db', control), patch.object(game, 'rooms', {}), patch.object(game, 'load_rooms', return_value={self.code: saved}):
+            self.assertEqual(self.client.get(f'/api/rooms/{self.code}').status_code, 503)
+            asyncio.run(game.deployment_handoff())
+            resumed = game.rooms[self.code]
+            self.assertTrue(game.deployment_ready)
+            for key in ('players', 'board', 'phase', 'turn', 'currentPlayerId', 'owned', 'buildings', '_seatKeys', '_accounts', 'pendingSpace'):
+                self.assertEqual(resumed[key], self.room[key])
 
 if __name__=='__main__':unittest.main()
