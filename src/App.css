@@ -36,8 +36,7 @@ button:disabled {
   padding: 0 max(6.2vw, 24px);
   position: relative;
 }
-.topbar,
-.game-topbar {
+.topbar {
   height: 84px;
   display: flex;
   align-items: center;
@@ -640,40 +639,6 @@ button:disabled {
     monospace;
   margin-top: 17px;
 }
-.game-shell {
-  padding: 0 28px 30px;
-  min-height: 100vh;
-}
-.game-topbar {
-  height: 68px;
-}
-.game-room-badge {
-  font:
-    9px "DM Mono",
-    monospace;
-  letter-spacing: 0.1em;
-  color: #8b887b;
-}
-.game-room-badge i {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  background: #55ac80;
-  border-radius: 50%;
-  margin-right: 7px;
-}
-.game-layout {
-  max-width: 1480px;
-  margin: 22px auto 0;
-  display: grid;
-  grid-template-columns: 200px minmax(520px, 1fr) 255px;
-  gap: 20px;
-  align-items: start;
-}
-.player-rail,
-.action-rail {
-  min-width: 0;
-}
 .section-kicker {
   display: flex;
   align-items: center;
@@ -1167,16 +1132,6 @@ button:disabled {
   color: #6e571c;
 }
 @media (max-width: 1100px) {
-  .game-layout {
-    grid-template-columns: 165px minmax(450px, 1fr);
-    gap: 14px;
-  }
-  .action-rail {
-    grid-column: 1/-1;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
   .activity-panel {
     margin-top: 0;
   }
@@ -1346,28 +1301,9 @@ button:disabled {
     padding: 8px;
     font-size: 8px;
   }
-  .game-shell {
-    padding: 0 12px 20px;
-  }
-  .game-topbar {
-    height: 58px;
-  }
   .subtle-button {
     padding: 8px;
     font-size: 8px;
-  }
-  .game-layout {
-    grid-template-columns: 1fr;
-    gap: 12px;
-    margin-top: 12px;
-  }
-  .player-rail {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .player-rail > .section-kicker {
-    grid-column: 1/-1;
   }
   .player-card {
     margin: 0;
@@ -1461,10 +1397,6 @@ button:disabled {
   }
   .corner .special-name {
     font-size: 6px;
-  }
-  .action-rail {
-    grid-column: auto;
-    grid-template-columns: 1fr;
   }
   .action-panel,
   .activity-panel {

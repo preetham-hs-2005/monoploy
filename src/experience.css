@@ -631,7 +631,6 @@ html[data-theme="dark"] .game-shell {
   color: var(--ink);
 }
 html[data-theme="dark"] .topbar,
-html[data-theme="dark"] .game-topbar,
 html[data-theme="dark"] .how-strip,
 html[data-theme="dark"] footer {
   border-color: var(--line);
@@ -653,7 +652,6 @@ html[data-theme="dark"] .eyebrow,
 html[data-theme="dark"] .brand-lite,
 html[data-theme="dark"] .feature-line,
 html[data-theme="dark"] .how-strip small,
-html[data-theme="dark"] .board-toolbar small,
 html[data-theme="dark"] .action-copy,
 html[data-theme="dark"] .empty-action p,
 html[data-theme="dark"] .text-button,
@@ -667,7 +665,6 @@ html[data-theme="dark"] .player-card,
 html[data-theme="dark"] .action-panel,
 html[data-theme="dark"] .activity-panel,
 html[data-theme="dark"] .inspection-panel,
-html[data-theme="dark"] .board-size-controls button,
 html[data-theme="dark"] .room-pill button,
 html[data-theme="dark"] .subtle-button {
   background: var(--surface);
@@ -688,7 +685,6 @@ html[data-theme="dark"] .seat.you {
   border-color: #81b495;
 }
 html[data-theme="dark"] .seat-name,
-html[data-theme="dark"] .board-toolbar b,
 html[data-theme="dark"] .inspection-panel h3 {
   color: var(--ink);
 }
@@ -788,8 +784,7 @@ html[data-theme="dark"] .error-banner {
   color: #ffb0a4;
 }
 @media (max-width: 760px) {
-  .topbar,
-  .game-topbar {
+  .topbar {
     height: auto;
     min-height: 65px;
     padding: 12px 0;

@@ -1119,235 +1119,231 @@ function App() {
   const isMyTurn = active?.id === playerId;
   const latestLogMatches = !!room.lastAction && room.log.at(-1) === room.lastAction;
   const previousLog = latestLogMatches ? room.log.slice(-21, -1) : room.log.slice(-20);
-  const turnHeading =
-    room.phase === "done" ? "Match complete" :
-    isMyTurn ? "Your turn" :
-    active ? `${active.name}’s turn` : "Waiting for a player";
-  const turnDetail = rolling ? "Rolling the dice" : moving ? "Moving around the board" :
-    room.phase === "buy" ? "Purchase decision" :
-    room.phase === "auction" ? "Auction in progress" :
-    room.phase === "debt" ? "Payment due" :
-    room.phase === "end" ? "Finishing the turn" :
-    room.phase === "done" ? "The game is over" :
-    active?.jailed ? "In Jail" : "Ready to roll";
-
   return (
     <main
       className={`game-shell ${expanded ? "board-focused" : ""} ${motionBusy ? "game-in-motion" : ""}`}
     >
-      <header className="game-topbar">
-        <a className="brand" href="/">
-          <span className="brand-mark">M</span> MONOPOLY{" "}
-          <span className="brand-lite">WORLD TOUR</span>
-        </a>
-        <div className="game-room-badge">
-          <i /> ROOM {room.code}
-        </div>
-        {globalControls}
-        <button className="subtle-button" onClick={copyInvite}>
-          {copied ? "COPIED ✓" : "INVITE FRIENDS ↗"}
-        </button>
-      </header>
       {overlays}
-      {!connected && (
-        <div className="connection-banner" role="status">
-          Your seat is reserved. {error || "Connecting to your table…"}{" "}
-          <button onClick={() => void joinRoom(room.code)}>Rejoin table</button>
-        </div>
-      )}
-      {error && connected && (
-        <div className="error-banner" role="alert">
-          {error}
-        </div>
-      )}
-      <section className="table-status" aria-label="Current turn">
-        <strong>
-          {active && <span aria-hidden="true">{active.token}</span>}
-          {turnHeading}
-        </strong>
-        <span className="table-status-detail" aria-live="polite">{turnDetail}</span>
-        {secondsLeft !== null && (
-          <span className={`turn-countdown ${secondsLeft < 15 ? "urgent" : ""}`}>
-            {secondsLeft}s left
-          </span>
-        )}
-      </section>
       <section className="game-layout">
-        <div className="board-column">
+        <aside className="table-rail" aria-label="Players and table tools">
+          <a className="brand game-brand" href="/" aria-label="Monopoly World Tour home">
+            <span className="brand-mark" aria-hidden="true">M</span>
+            MONOPOLY
+          </a>
           <section className="player-rail" aria-label="Players at the table">
             <div className="section-kicker">
               THE TABLE
               <span>{room.players.filter((p) => !p.bankrupt).length} PLAYERS</span>
             </div>
             <div className="player-cards">
-              {room.players.map((p, i) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={moving}
-                  onClick={() => setPortfolioId(p.id)}
-                  aria-label={`View ${p.name}'s portfolio`}
-                  className={`player-card ${p.id === room.currentPlayerId ? "turn" : ""} ${p.bankrupt ? "eliminated" : ""}`}
-                  style={{ "--player-color": p.color || PLAYER_COLORS[i % PLAYER_COLORS.length] } as React.CSSProperties}
-                >
-                  <span className="player-token">
-                    {p.token}
-                    <span className="player-number">{i + 1}</span>
-                  </span>
-                  <span className="player-info">
-                    <b>{p.name}{p.id === playerId ? " (you)" : ""}</b>
-                    <small>
-                      {p.bankrupt ? "BANKRUPT" : !p.connected ? "OFFLINE" :
-                        p.id === room.currentPlayerId ? (p.id === playerId ? "YOUR TURN" : "TAKING TURN") :
-                        `${p.properties.length} ${(p.properties.length === 1 ? theme.singular : theme.plural).toUpperCase()}`}
-                    </small>
-                  </span>
-                  <AnimatedCash amount={p.cash} />
-                </button>
-              ))}
+              {room.players.map((p, i) => {
+                const takingTurn = room.phase !== "done" && p.id === room.currentPlayerId;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={moving}
+                    onClick={() => setPortfolioId(p.id)}
+                    aria-label={`View ${p.name}'s portfolio`}
+                    aria-describedby={`player-status-${i}`}
+                    className={`player-card ${takingTurn ? "turn" : ""} ${p.bankrupt ? "eliminated" : ""}`}
+                    style={{ "--player-color": p.color || PLAYER_COLORS[i % PLAYER_COLORS.length] } as React.CSSProperties}
+                  >
+                    <span className="player-token">
+                      {p.token}
+                      <span className="player-number">{i + 1}</span>
+                    </span>
+                    <span className="player-info">
+                      <b>{p.name}{p.id === playerId ? " (you)" : ""}</b>
+                      <small id={`player-status-${i}`}>
+                        {takingTurn ? (p.id === playerId ? "YOUR TURN" : "TAKING TURN") :
+                          p.bankrupt ? "BANKRUPT" : !p.connected ? "OFFLINE" :
+                          `${p.properties.length} ${(p.properties.length === 1 ? theme.singular : theme.plural).toUpperCase()}`}
+                        {takingTurn && !p.connected && " · OFFLINE"}
+                      </small>
+                    </span>
+                    <span className="player-card-footer">
+                      <AnimatedCash amount={p.cash} />
+                      {takingTurn && secondsLeft !== null && (
+                        <span className={`turn-countdown ${secondsLeft < 15 ? "urgent" : ""}`}>
+                          {secondsLeft}s
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
-          <div className="board-stage">
-            <div className="board-toolbar">
-              <div>
-                <span>{theme.icon}</span>
-                <b>{theme.name}</b>
-              </div>
-              <nav className="table-shortcuts" aria-label="Table tools">
-                <button type="button" disabled={moving} onClick={() => setPortfolioId(playerId)}>
-                  My properties
-                </button>
-                <button
-                  type="button"
-                  disabled={moving || !["roll", "end", "debt"].includes(room.phase) || !!room.pendingTrade || currentPlayer?.bankrupt}
-                  onClick={() => openTrade()}
-                >
-                  Make a trade
-                </button>
-                <a href="#table-activity">Activity</a>
-              </nav>
-              <div className="board-size-controls">
-                <button
-                  type="button"
-                  aria-label="Zoom out board"
-                  disabled={zoom <= 1}
-                  onClick={() => setZoom((z) => Math.max(1, z - 0.2))}
-                >
-                  −
-                </button>
-                <span>{Math.round(zoom * 100)}%</span>
-                <button
-                  type="button"
-                  aria-label="Zoom in board"
-                  disabled={zoom >= 1.6}
-                  onClick={() => setZoom((z) => Math.min(1.6, z + 0.2))}
-                >
-                  +
-                </button>
-                <button type="button" onClick={() => setExpanded(!expanded)}>
-                  {expanded ? "↙ Compact" : "⛶ Expand"}
-                </button>
-              </div>
-            </div>
-            <div
-              className={`board-viewport ${zoom > 1 ? "is-zoomed" : ""}`}
-              tabIndex={0}
-              aria-label="Game board. Scroll to explore when zoomed."
+          <nav className="table-shortcuts" aria-label="Table tools">
+            <button type="button" disabled={moving} onClick={() => setPortfolioId(playerId)}>
+              My properties
+            </button>
+            <button
+              type="button"
+              disabled={moving || !["roll", "end", "debt"].includes(room.phase) || !!room.pendingTrade || currentPlayer?.bankrupt}
+              onClick={() => openTrade()}
             >
-              <div className="board-wrap" style={{ width: `${zoom * 100}%` }}>
-                <div className="board">
-                  <div className="board-center">
-                    <div className="center-title">
-                      MONOPOLY<span>{theme.title}</span>
-                    </div>
-                    <div className="center-dice">
-                      <Dice values={room.dice} rolling={rolling} large />
-                      <span aria-live="polite">
-                        {rolling
-                          ? `${active?.name || "Player"} is rolling…`
-                          : motionBusy
-                            ? "Making a move…"
-                            : room.dice
-                              ? `${room.dice[0] + room.dice[1]} spaces`
-                              : "Ready to roll"}
-                      </span>
-                      {isMyTurn && room.phase === "roll" && (
-                        <button
-                          type="button"
-                          className="primary-button roll-button center-roll"
-                          disabled={moving || !connected}
-                          onClick={() => send("roll")}
-                        >
-                          {active?.jailed ? "Roll for doubles" : "Roll dice"}
-                        </button>
-                      )}
-                    </div>
-                    {purchase && (
-                      <div
-                        className="purchase-celebration"
-                        key={purchase.id}
-                        role="status"
+              Make a trade
+            </button>
+            <a href="#table-activity">Activity</a>
+          </nav>
+          <div className="table-invite">
+            <button type="button" className="subtle-button" onClick={copyInvite}>
+              {copied ? "Invite copied ✓" : "Invite friends ↗"}
+            </button>
+            <small>Room {room.code}</small>
+          </div>
+        </aside>
+        <div className="board-column">
+          <div
+            className={`board-viewport ${zoom > 1 ? "is-zoomed" : ""}`}
+            tabIndex={0}
+            aria-label="Game board. Scroll to explore when zoomed."
+          >
+            <div className="board-wrap" style={{ width: `${zoom * 100}%` }}>
+              <div className="board">
+                <div className="board-center">
+                  <div className="center-title">
+                    MONOPOLY<span>{theme.title}</span>
+                  </div>
+                  <div className="center-dice">
+                    <Dice values={room.dice} rolling={rolling} large />
+                    <span aria-live="polite">
+                      {rolling
+                        ? `${active?.name || "Player"} is rolling…`
+                        : motionBusy
+                          ? "Making a move…"
+                          : room.dice
+                            ? `${room.dice[0] + room.dice[1]} spaces`
+                            : "Ready to roll"}
+                    </span>
+                    {isMyTurn && room.phase === "roll" && (
+                      <button
+                        type="button"
+                        className="primary-button roll-button center-roll"
+                        disabled={moving || !connected}
+                        onClick={() => send("roll")}
                       >
-                        <span>✦</span>
-                        <b>{board[purchase.space ?? 0]?.name}</b>
-                        <small>
-                          Acquired by{" "}
-                          {
-                            room.players.find((p) => p.id === purchase.playerId)
-                              ?.name
-                          }
-                        </small>
-                        <div className="purchase-sparks">
-                          {Array.from({ length: 12 }, (_, i) => (
-                            <i
-                              key={i}
-                              style={
-                                {
-                                  "--spark-angle": `${i * 30}deg`,
-                                  "--spark-color": PLAYER_COLORS[i % 5],
-                                } as React.CSSProperties
-                              }
-                            />
-                          ))}
-                        </div>
-                      </div>
+                        {active?.jailed ? "Roll for doubles" : "Roll dice"}
+                      </button>
                     )}
                   </div>
-                  {board.map((space, i) => (
-                    <BoardTile
-                      key={i}
-                      space={space}
-                      index={i}
-                      owned={room.owned || {}}
-                      current={moving ? undefined : room.currentPlayerId}
-                      selected={selectedSpace === i}
-                      buildings={room.buildings?.[String(i)] || 0}
-                      mortgaged={(room.mortgaged || []).includes(i)}
-                      purchased={purchase?.space === i}
-                      players={room.players}
-                      onSelect={() => setSelectedSpace(i)}
+                  {purchase && (
+                    <div
+                      className="purchase-celebration"
+                      key={purchase.id}
+                      role="status"
+                    >
+                      <span>✦</span>
+                      <b>{board[purchase.space ?? 0]?.name}</b>
+                      <small>
+                        Acquired by{" "}
+                        {
+                          room.players.find((p) => p.id === purchase.playerId)
+                            ?.name
+                        }
+                      </small>
+                      <div className="purchase-sparks">
+                        {Array.from({ length: 12 }, (_, i) => (
+                          <i
+                            key={i}
+                            style={
+                              {
+                                "--spark-angle": `${i * 30}deg`,
+                                "--spark-color": PLAYER_COLORS[i % 5],
+                              } as React.CSSProperties
+                            }
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {board.map((space, i) => (
+                  <BoardTile
+                    key={i}
+                    space={space}
+                    index={i}
+                    owned={room.owned || {}}
+                    current={moving ? undefined : room.currentPlayerId}
+                    selected={selectedSpace === i}
+                    buildings={room.buildings?.[String(i)] || 0}
+                    mortgaged={(room.mortgaged || []).includes(i)}
+                    purchased={purchase?.space === i}
+                    players={room.players}
+                    onSelect={() => setSelectedSpace(i)}
+                  />
+                ))}
+                <div className="pawn-layer">
+                  {room.players.map((player, index) => (
+                    <Pawn
+                      key={player.id}
+                      player={player}
+                      index={index}
+                      current={player.id === room.currentPlayerId}
+                      event={room.lastEvent}
                     />
                   ))}
-                  <div className="pawn-layer">
-                    {room.players.map((player, index) => (
-                      <Pawn
-                        key={player.id}
-                        player={player}
-                        index={index}
-                        current={player.id === room.currentPlayerId}
-                        event={room.lastEvent}
-                      />
-                    ))}
-                  </div>
                 </div>
               </div>
             </div>
-            <div className="board-scroll-hint">
-              Clockwise play · Select any space to inspect · Zoom for a closer look
-            </div>
           </div>
         </div>
+        <details
+          className="game-menu"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && event.currentTarget.open) {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }
+          }}
+          onClick={(event) => {
+            if (event.target instanceof Element && event.target.closest("button")) {
+              event.currentTarget.open = false;
+            }
+          }}
+        >
+          <summary aria-label="Game menu"><span aria-hidden="true" /></summary>
+          {globalControls}
+        </details>
         <aside className="action-rail" aria-label="Turn controls and table activity">
+          <div className="board-size-controls" role="group" aria-label="Board size">
+            <button
+              type="button"
+              aria-label="Zoom out board"
+              disabled={zoom <= 1}
+              onClick={() => setZoom((z) => Math.max(1, z - 0.2))}
+            >
+              −
+            </button>
+            <span>{Math.round(zoom * 100)}%</span>
+            <button
+              type="button"
+              aria-label="Zoom in board"
+              disabled={zoom >= 1.6}
+              onClick={() => setZoom((z) => Math.min(1.6, z + 0.2))}
+            >
+              +
+            </button>
+            <button type="button" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>
+              {expanded ? "Fit" : "Expand"}
+            </button>
+          </div>
+          {!connected && (
+            <div className="connection-banner" role="status">
+              Your seat is reserved. {error || "Connecting to your table…"}{" "}
+              <button onClick={() => void joinRoom(room.code)}>Rejoin table</button>
+            </div>
+          )}
+          {error && connected && (
+            <div className="error-banner" role="alert">
+              {error}
+            </div>
+          )}
           {isMyTurn && (room.phase === "end" || (room.phase === "roll" && active?.jailed)) && (
             <div className="turn-card">
               <span className="section-kicker">{room.phase === "end" ? "TURN COMPLETE" : "IN JAIL"}</span>
