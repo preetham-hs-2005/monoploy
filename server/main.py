@@ -81,7 +81,7 @@ BOARD: list[dict[str, Any]] = [
     {"name": "Meta", "type": "company", "group": "green", "price": 300, "color": COLORS["green"]},
     {"name": "Community Chest", "type": "chest", "icon": "▣"},
     {"name": "OpenAI", "type": "company", "group": "green", "price": 320, "color": COLORS["green"]},
-    {"name": "Maersk", "type": "railroad", "price": 200, "icon": "M"},
+    {"name": "Uber", "type": "railroad", "price": 200, "icon": "U"},
     {"name": "Chance", "type": "chance", "icon": "✦"},
     {"name": "AMD", "type": "company", "group": "dark-blue", "price": 350, "color": COLORS["dark-blue"]},
     {"name": "Luxury Tax", "type": "tax", "amount": 100, "icon": "▤"},
@@ -121,8 +121,11 @@ def load_rooms() -> dict[str, dict[str, Any]]:
 
     for room in saved.values():
         board = room.get("board", [])
-        if len(board) > 32 and board[32]["name"] == "Google DeepMind":
-            board[32]["name"] = BOARD[32]["name"]
+        for position, old_name in ((32, "Google DeepMind"), (35, "Maersk")):
+            if position < len(board) and board[position]["name"] == old_name:
+                board[position]["name"] = BOARD[position]["name"]
+                if "icon" in BOARD[position]:
+                    board[position]["icon"] = BOARD[position]["icon"]
         for index, player in enumerate(room.get("players", [])):
             player["connected"] = False
             player.setdefault("color", PAWN_COLORS[index % len(PAWN_COLORS)])

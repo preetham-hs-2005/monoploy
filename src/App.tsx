@@ -86,7 +86,7 @@ const COMPANY_LOGOS: Record<string, readonly [slug: string, color?: string]> = {
   DHL: ["dhl", "#d40511"],
   FedEx: ["fedex", "#4d148c"],
   UPS: ["ups", "#714521"],
-  Maersk: ["maersk"],
+  Uber: ["uber"],
   "AT&T": ["att"],
   Vodafone: ["vodafone", "#e60000"],
 };
