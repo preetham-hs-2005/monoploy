@@ -16,12 +16,9 @@
   --parking-color: #56ac87;
 }
 [data-board="places"] {
-  --world-accent: #479f8b;
-  --world-secondary: #ad8e5c;
-  --frame-finish: #173941;
-  --chance-color: #518cc0;
-  --chest-color: #c39455;
-  --parking-color: #61a584;
+  --world-accent: #b49659;
+  --world-secondary: #887454;
+  --frame-finish: #b89a62;
 }
 html[data-theme] .board[data-board] {
   --frame-keyline: color-mix(in srgb, var(--world-accent) 66%, var(--board-grid));
@@ -51,8 +48,8 @@ html[data-theme] .board[data-board] {
   --go-accent: #ff9a91;
 }
 .board[data-board="places"] .go-tile {
-  --go-base: #134743;
-  --go-accent: #a4eed9;
+  --go-base: #faf6eb;
+  --go-accent: #705222;
 }
 
 [data-space-kind] {
@@ -188,7 +185,6 @@ html[data-theme] .board[data-board] {
 
 /* The center is a physical tray, with controls inset into each edition's fixture. */
 [data-board="f1"] { --board-material: url("./board-materials/tarmac.jpg"); }
-[data-board="places"] { --board-material: url("./board-materials/leather.jpg"); }
 
 html[data-theme] .board[data-board="f1"] {
   --frame-finish: #171819;
@@ -202,9 +198,6 @@ html[data-theme] .board[data-board="f1"] {
     repeating-linear-gradient(90deg, #d75445 0 13px, #dfd9cc 13px 26px) bottom / 100% 3px no-repeat,
     repeating-linear-gradient(#dfd9cc 0 13px, #d75445 13px 26px) left / 3px 100% no-repeat,
     repeating-linear-gradient(#dfd9cc 0 13px, #d75445 13px 26px) right / 3px 100% no-repeat;
-}
-html[data-theme] .board[data-board="places"] {
-  --frame-finish: #173941;
 }
 html[data-theme] .board[data-board] .board-center:not(.auction-center) {
   overflow: hidden;
@@ -269,34 +262,48 @@ html[data-theme="dark"] .board[data-board="companies"] {
   border-right: 2px solid #090a0a;
   box-shadow: 5px 0 12px #0009;
 }
-.board[data-board="places"] {
-  --material-base: #e0e9e6;
-  --material-light: radial-gradient(ellipse at 48% 19%, #f7f2df, #d5e5e1 88%);
-  --atlas-land: #3e7274;
-  --atlas-land-opacity: .29;
+
+[data-board="places"] {
+  --material-base: #fffefd;
+  --material-light: radial-gradient(ellipse at center, #fff 12%, #f9f6ee 95%);
+  --map-gold: #a47a33;
+  --map-line: #9d74303b;
+  --map-foreground: #241e16;
+  --map-label: #6c4f26;
+  --map-panel: #fffdfad7;
+  --map-button: #755224;
+  --map-button-ink: #fffaf0;
 }
 html[data-theme] .board[data-board="places"] .board-center:not(.auction-center) {
-  background-image: var(--material-light);
+  box-shadow: inset 0 0 0 1px var(--map-line);
 }
 .board[data-board="places"] .board-center:not(.auction-center)::before {
-  inset: 0 0 auto;
-  height: 12%;
-  background: linear-gradient(150deg, #173042a8, #152536ee), var(--board-material) center / 75%;
-  box-shadow: 0 3px 6px #1d2a3070;
-  border-bottom: 1px dashed #c4baa5a8;
+  inset: 3%;
+  border: 1px solid var(--map-line);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 calc(12.5% - 1px), var(--map-line) calc(12.5% - 1px) 12.5%),
+    repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), var(--map-line) calc(12.5% - 1px) 12.5%);
+  background-clip: content-box;
+  padding: 7% 2%;
 }
 .board[data-board="places"] .board-center:not(.auction-center)::after {
-  inset: 21% 5% auto;
-  aspect-ratio: 720 / 290;
-  background: var(--atlas-land);
+  inset: 10% 4%;
+  background: var(--map-gold);
   mask: url("./board-materials/world-land.svg") center / contain no-repeat;
-  opacity: var(--atlas-land-opacity);
+}
+html[data-theme="dark"] [data-board="places"] {
+  --material-base: #0c0c0c;
+  --material-light: radial-gradient(ellipse at center, #16140f, #0a0a0a 83%);
+  --map-gold: #ceaa62;
+  --map-line: #bd97442b;
+  --map-foreground: #f6e9cf;
+  --map-label: #e1c48e;
+  --map-panel: #10100fdc;
+  --map-button: #d3b474;
+  --map-button-ink: #21190e;
 }
 html[data-theme="dark"] .board[data-board="places"] {
-  --material-base: #1a3442;
-  --material-light: radial-gradient(ellipse at 48% 19%, #385968, #172e3c 85%);
-  --atlas-land: #92cad1;
-  --atlas-land-opacity: .26;
+  --frame-finish: #806533;
 }
 html[data-theme="dark"] .board[data-board="f1"] {
   --material-light: linear-gradient(140deg, #11101594, #08080ae0);
@@ -408,56 +415,39 @@ html[data-theme] .board[data-board="f1"] .center-dice > span { color: #f0e0c9; }
 html[data-theme] .board[data-board="f1"] .center-roll { background: #f37b67; color: #281013; }
 
 [data-board="places"] .edition-console {
-  --ticket: #faf4e7;
-  --ticket-ink: #172d42;
-  --ticket-stub: #dce9e9;
-  position: absolute;
-  inset: auto 7.5% 15%;
-  width: auto;
-  grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
-  border-radius: 6px;
-  background: var(--ticket);
-  box-shadow: 0 13px 26px #0c202857;
+  width: 100%;
+  height: 100%;
+  place-items: center;
 }
-.board[data-board="places"] .edition-console::before,
-.board[data-board="places"] .edition-console::after {
-  content: "";
-  width: clamp(5px, 1.5cqw, 13px);
-  aspect-ratio: 1;
-  position: absolute;
-  left: 56.15%;
-  z-index: 1;
-  border-radius: 50%;
-  background: #c6d9d8;
-}
-.board[data-board="places"] .edition-console::before { top: 0; transform: translate(-50%, -50%); }
-.board[data-board="places"] .edition-console::after { bottom: 0; transform: translate(-50%, 50%); }
-html[data-theme="dark"] .board[data-board="places"] .edition-console::before,
-html[data-theme="dark"] .board[data-board="places"] .edition-console::after { background: #233f4d; }
 html[data-theme] .board[data-board="places"] .center-title {
-  position: relative;
-  padding: .65em .05em .92em;
-  color: var(--ticket-ink);
-  letter-spacing: -.07em;
-  font-size: clamp(11px, 4.2cqw, 42px);
-  border-top: clamp(4px, 1.6cqw, 15px) solid #264a69;
-}
-html[data-theme] .board[data-board="places"] .center-title span { color: #32666e; }
-.board[data-board="places"] .center-title::after {
-  content: "";
   position: absolute;
-  inset: auto 20% 12% 20%;
-  height: clamp(3px, .95cqw, 8px);
-  background: repeating-linear-gradient(90deg, #263a48 0 1px, transparent 1px 3px, #263a48 3px 6px, transparent 6px 8px);
-  opacity: .69;
+  top: 5%;
+  padding: .18em .3em;
+  color: var(--map-foreground);
+  background: var(--material-base);
+  font: 600 clamp(15px, 5cqw, 52px)/1 Georgia, serif;
+  letter-spacing: -.045em;
+}
+html[data-theme] .board[data-board="places"] .center-title span {
+  color: var(--map-label);
+  letter-spacing: .26em;
 }
 .board[data-board="places"] .center-dice {
-  border-left: 1px dashed #72939d;
-  background: var(--ticket-stub);
-  border-radius: 0 6px 6px 0;
+  --dice-panel-radius: clamp(6px, 1.7cqw, 16px);
+  max-width: 70%;
+  padding: clamp(5px, 1.4cqw, 12px);
+  color: var(--map-foreground);
+  background: var(--map-panel);
+  border: 1px solid var(--map-line);
+  border-radius: var(--dice-panel-radius);
+  box-shadow: 0 5px 18px #160f0927;
+  transform: translateY(clamp(14px, 3.7cqw, 30px));
 }
-html[data-theme] .board[data-board="places"] .center-dice > span { color: #2f525f; }
-html[data-theme] .board[data-board="places"] .center-roll { background: #244c68; color: #fff7ea; }
+html[data-theme] .board[data-board="places"] .center-dice > span { color: var(--map-label); }
+html[data-theme] .board[data-board="places"] .center-roll {
+  background: var(--map-button);
+  color: var(--map-button-ink);
+}
 
 /* Board marks are stamped into tickets, plaques and pit signs. */
 .space-mark {
@@ -577,39 +567,47 @@ html[data-theme] .board .tile[data-space-kind="chest"][data-edge] .special-name 
 }
 [data-board="f1"] .tile[data-space-kind="go-to-jail"] .space-mark { background: #ff8b72; }
 [data-board="places"] {
-  --piece-face: #ecede6;
-  --caption-ink: #203744;
+  --piece-face: #faf8f1;
+  --caption-ink: #292216;
+  --stamp-ink: #765625;
+  --stamp-rim: #ae8c506e;
+}
+[data-board="places"] .tile[data-space-kind],
+:is(.draw-card-layer, .space-preview)[data-board="places"][data-space-kind] {
+  --space-accent: var(--map-gold);
+  --space-ink: var(--stamp-ink);
 }
 [data-board="places"] .tile.special-tile:not(.go-tile)[data-space-kind] {
-  box-shadow: inset 0 0 0 1px #9aa8aa, inset 0 -2px 0 #718c94;
+  box-shadow: inset 0 0 0 1px var(--stamp-rim), inset 0 -2px 0 var(--stamp-rim);
 }
 [data-board="places"] .tile.special-tile:not(.go-tile)[data-space-kind]::after {
   content: "";
   position: absolute;
   inset: 2px 3px;
-  border-block: 1px dashed #365b675e;
+  border-block: 1px dashed var(--map-line);
   pointer-events: none;
 }
-[data-board="places"] .tile[data-space-kind="chance"] {
-  --piece-face: #dcebf1;
-}
+[data-board="places"] .tile[data-space-kind="chance"],
 [data-board="places"] .tile[data-space-kind="chest"] {
-  --piece-face: #e9eadb;
-}
-[data-board="places"] .tile[data-space-kind="go-to-jail"] {
-  --piece-face: #f0e0dc;
+  --piece-face: #f7f1e2;
 }
 [data-board="places"] .space-mark {
-  color: var(--piece-ink);
+  --piece-color: var(--piece-face);
+  color: var(--stamp-ink);
   background: none;
   box-shadow: none;
   border: 1px dashed currentColor;
   border-radius: 50%;
   transform: rotate(-8deg);
 }
-[data-board="places"] .space-mark[data-mark="luxury-tax"] { --piece-color: #efdbba; }
-html[data-theme="dark"] .board[data-board="places"] {
-  --piece-face: #d5e0de;
+html[data-theme="dark"] [data-board="places"] {
+  --piece-face: #171611;
+  --caption-ink: #f1e1bf;
+  --stamp-ink: #e2bd71;
+  --stamp-rim: #9e7c456b;
+}
+html[data-theme="dark"] .board[data-board="places"] .tile:is([data-space-kind="chance"], [data-space-kind="chest"]) {
+  --piece-face: #201a10;
 }
 html[data-theme="dark"] .board[data-board="companies"] {
   --piece-face: #2c3748;
@@ -633,8 +631,13 @@ html[data-theme] .board[data-board="f1"] .go-tile {
   border-top: 2px solid #ba4b3f;
 }
 html[data-theme] .board[data-board="places"] .go-tile {
-  background: linear-gradient(130deg, #12616c, #1e3e49);
-  border: 1px dashed #aadecf;
+  background: var(--go-base);
+  color: var(--map-foreground);
+  border: 1px dashed var(--stamp-rim);
+}
+html[data-theme="dark"] .board[data-board="places"] .go-tile {
+  --go-base: #171611;
+  --go-accent: #e2bd71;
 }
 @container (max-width: 355px) {
   .tile.edge.special-tile[data-space-kind] { --mark-size: 7px; }
@@ -670,11 +673,11 @@ html[data-theme] .board[data-board="places"] .go-tile {
 .draw-card-layer[data-board="f1"] #draw-card-instruction { color: #dbbf9e; }
 .draw-card-layer[data-board="places"] .draw-card,
 .space-preview[data-board="places"] {
-  color: #203744;
-  background: #faf4e7;
-  border-bottom: 1px dashed #61818a;
+  color: var(--map-foreground);
+  background: var(--material-base);
+  border-bottom: 1px dashed var(--stamp-rim);
 }
-.draw-card-layer[data-board="places"] #draw-card-instruction { color: #38616c; }
+.draw-card-layer[data-board="places"] #draw-card-instruction { color: var(--map-label); }
 .space-preview {
   display: grid;
   justify-items: center;
