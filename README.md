@@ -1,31 +1,30 @@
 # Monopoly World Tour
 
-A private-room Monopoly browser game with a global company board. The React client talks to a FastAPI server over HTTP and WebSockets. The server owns dice rolls, turn validation, purchases, rent, auctions, and room state. Local development saves rooms to `server/data/rooms.json`; the deployed server uses Firestore (`ROOM_STORAGE=firestore`).
+A private-room property-trading game with Companies, F1 Circuits, and World Places boards. The React client talks to a FastAPI server over HTTP and WebSockets. The server owns dice rolls, turn validation, purchases, rent, auctions, and room state. Local development saves rooms to `server/data/rooms.json`; the deployed server uses Firestore (`ROOM_STORAGE=firestore`).
 
 ## Run locally
 
 Requirements: Node.js 20.19+ and Python 3.10+.
 
-1. Install the browser app dependencies with `npm install`.
-2. Create a Python environment and install the server requirements:
+Install dependencies from the repository root:
 
-   ```powershell
-   py -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r server\requirements.txt
-   ```
+```sh
+npm ci
+python3 -m venv .venv
+.venv/bin/python -m pip install -r server/requirements.txt
+```
 
-3. Start the API in one terminal:
+Start the API and frontend in separate terminals:
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m uvicorn server.main:app --reload --port 8000
-   ```
+```sh
+.venv/bin/python -m uvicorn server.main:app --reload --port 8000
+```
 
-4. Start Vite in another terminal:
+```sh
+npm run dev
+```
 
-   ```powershell
-   npm run dev
-   ```
+On Windows, use `.venv\Scripts\python.exe` for the Python commands.
 
 Open the Vite URL, create a private table, and share its invite link. The API currently accepts browser requests from `localhost:5173` and `127.0.0.1:5173`.
 
@@ -39,32 +38,23 @@ Once the API service and project access are ready, set `VITE_WS_URL` in `.env.pr
 
 ## Current gameplay
 
-- Light/dark appearance follows the system preference initially and remembers the player's choice.
-- Email/password accounts save lifetime matches, wins, property purchases, rent collected and rolls played. `/api/me` lists the account's saved tables. The server verifies Firebase ID tokens; account IDs, guest seat keys and request deduplication data are excluded from room snapshots. Guests can keep playing without an account.
-- Signing in on another device and reopening the invitation restores the account's existing seat. Same-browser guest seats also survive refreshes and disconnections. Signing in from an existing guest seat links that seat to the account. Match nicknames remain independent of account names and can be edited in the lobby.
-- Players choose unique pawn colors in the lobby. Their pawn, player card and property ownership badge share that color.
-- Hosts can set starting cash ($500–$10,000) and a turn timer (unlimited, 30, 60, 90, 120, 180 or 300 seconds). At expiry the server rolls, auctions an unbought property, passes an auction bid or ends a resolved turn. Debt resolution is untimed. An empty table pauses until a player reconnects.
-- The Rules button opens an in-game reference and links the official Classic rulebook. Clicking a player opens their portfolio.
-- Trading has separate give/receive columns, multiple property selection, cash inputs, an exact offer review, recipient acceptance, withdrawals and counteroffers. Offers can be made between rolls or after a move resolves. Each offer can be shared with the table or kept private to its participants; the same privacy choice applies to accepted deal history. The server revalidates ownership, development and cash at acceptance.
-- The game log and deal viewer sit beside the board, with an activity shortcut in the board toolbar. Dice, slower 320 ms pawn steps and property purchases animate. The server hides landing outcomes, rent/tax balance changes and action controls until the movement finishes.
-
-- The host can choose Companies, F1 Circuits, or World Places in the lobby. Each theme has 40 spaces and the same prices, space types and color groups. The theme stays attached to the saved room and cannot change after a match starts.
-- Property names face the screen on every edge. Color groups use broad colored bands and tinted backgrounds; owned properties show a separate player color, player number and nickname. Tapping a space opens its owner and property details.
-- The player roster sits above the square board, with the turn controls and game log alongside it on desktop. Phones see the full board at default zoom and can scroll it after zooming in. Each player has an individual colored pawn; dice rolls, pawn movement and purchases animate for everyone at the table. Reduced motion preferences disable decorative motion.
-
-- Private rooms support 2–5 players. The six-character room code is unlisted; players need the invite link or code.
-- The host starts the match after at least two seats are filled. Nickname, token, room, and game state are saved locally or on the server as appropriate.
-- Players can reconnect from the same browser identity after a refresh or server restart, or use the same signed-in account on another device.
-- The game has a 40-space board, $1,500 starting cash, GO salary, dice movement, company purchases, auctions, rent, railroad and utility rent, taxes, Chance and Community Chest effects, doubles, jail, and bankruptcy.
-- Players can build evenly up to hotels, sell buildings, mortgage or unmortgage companies, propose cash/property trades, and raise cash to settle debt before declaring bankruptcy.
-- The property prices and rent schedule follow the classic board progression, with company names in place of street names.
-
-## Next gameplay work
-
-This is not yet a complete Classic match: the Chance and Community Chest decks are a smaller paraphrased subset, debt bankruptcy settlement and creditor asset handling need more rule detail, and auctions currently allow one bid per player. Scaling beyond one server instance requires coordination across instances. An invite link works for friends who can reach the same deployed server.
+- Create a private table for 2–5 players. The host selects the board in the lobby, sets starting cash and the turn timer, and starts the game. All three boards share the same 40-space rules and gameplay features.
+- Players can change their lobby nickname and choose a token color. The color matches their numbered token, roster card, and the glowing ownership strip on their properties. Click a player for their portfolio or a tile for its title deed.
+- The landing outcome is revealed after the token moves. Chance and Community Chest cards pause play while everyone reads them. The active player clicks the card to return it and apply its effect. Timed tables use the configured turn limit for the card prompt.
+- Declining a property sends it to an open auction. Bids start at $10, raises can be as small as $1, and there is a 25-second inactivity countdown that restarts after each bid.
+- Players can exchange properties and cash. Each new offer appears publicly in the game log. The sender can withdraw, and the recipient can accept, reject, or counter. A counteroffer replaces the original only when sent. Historical private offers retain their original visibility.
+- The game log shows the newest event at the bottom with a label and color. The theme and sound controls are available in the game, and reduced-motion preferences limit decorative effects.
+- Refreshing restores a guest seat in the same browser. Signed-in players can recover their seat across devices. **Quit game** returns the player home, while **Quit & spectate** keeps the live board open. Both return the player’s assets to the Bank.
+- The game includes GO salary, rent, taxes, doubles, jail, mortgages, houses and hotels, and bankruptcy. The card decks are shortened and some bankruptcy rules are simplified.
 
 The rules reference selected for this implementation is Hasbro's Classic Monopoly instructions. See [Hasbro Classic Monopoly instructions](https://instructions.hasbro.com/en-in/instruction/monopoly-game). This project is an independent fan-made prototype and is not affiliated with or endorsed by Hasbro or the named companies.
 
-## Session checks
+## Verification
 
-Run `.\.venv\Scripts\python.exe -m unittest server.test_sessions -v` for account seat recovery, lobby settings/colors/names, landing suspense, trade privacy/validation, connection status, timer expiry and win-stat deduplication. These checks replace Firebase token verification with a test identity and do not alter production rooms. `npm run build` checks the TypeScript frontend and produces the Hosting bundle.
+```sh
+npm run build
+npm run lint
+.venv/bin/python -m unittest discover -s server -t .
+```
+
+The server tests cover seat recovery, lobby settings, board parity, timed turns, card reveal and resolution, auctions, trades, quitting, and winner statistics. Tests use local fixtures and replace Firebase token verification.

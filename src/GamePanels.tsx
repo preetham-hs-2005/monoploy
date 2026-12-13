@@ -220,14 +220,6 @@ export function Portfolio({
     </Modal>
   );
 }
-export const tradeStatusLabel = {
-  accepted: "Accepted",
-  rejected: "Rejected",
-  withdrawn: "Withdrawn",
-  canceled: "Canceled",
-  countered: "Countered",
-};
-
 export function TradeSummary({ trade, room }: { trade: Trade; room: Room }) {
   const from = room.players.findIndex((p) => p.id === trade.fromId);
   const to = room.players.findIndex((p) => p.id === trade.toId);

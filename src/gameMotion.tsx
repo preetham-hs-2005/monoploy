@@ -122,48 +122,44 @@ export function Pawn({
       ),
   );
   const startedAt = event?.startedAt;
-  const prior = useRef(eventId);
   useLayoutEffect(() => {
     const path = JSON.parse(pathText) as number[];
-    const elapsed = startedAt ? Date.now() - startedAt * 1000 : 0;
     const lead = kind === "roll" ? ROLL_MS : 0;
-    const ongoing = elapsed < lead + path.length * STEP_MS;
-    if (
-      (kind !== "roll" && kind !== "card_move") ||
-      actor !== player.id ||
-      (!ongoing && prior.current === eventId)
-    ) {
-      setPosition(player.position);
-      setMoving(false);
-      prior.current = eventId;
-      return;
-    }
-    prior.current = eventId;
-    if (!ongoing) {
-      setPosition(player.position);
-      setMoving(false);
-      return;
-    }
-    const travel = (step: number) => {
-      const from = gridPosition(path[step - 1] ?? origin);
-      const to = gridPosition(path[step]);
-      setDirection(Math.atan2(to.row - from.row, to.col - from.col) * 180 / Math.PI);
-      setMoving(true);
-      setPosition(path[step]);
-    };
-    const currentStep = Math.floor((elapsed - lead) / STEP_MS);
-    if (currentStep >= 0 && path.length) travel(Math.min(currentStep, path.length - 1));
-    else setPosition(origin);
     const timers: number[] = [];
-    path.forEach((_, index) => {
-      if (index <= currentStep) return;
-      timers.push(window.setTimeout(() => travel(index), lead + index * STEP_MS - elapsed));
+    const frame = requestAnimationFrame(() => {
+      const elapsed = startedAt ? Date.now() - startedAt * 1000 : 0;
+      const duration = lead + path.length * STEP_MS;
+      if ((kind !== "roll" && kind !== "card_move") || actor !== player.id || elapsed >= duration) {
+        setPosition(player.position);
+        setMoving(false);
+        return;
+      }
+      const travel = (step: number) => {
+        const from = gridPosition(path[step - 1] ?? origin);
+        const to = gridPosition(path[step]);
+        setDirection(Math.atan2(to.row - from.row, to.col - from.col) * 180 / Math.PI);
+        setMoving(true);
+        setPosition(path[step]);
+      };
+      const currentStep = Math.floor((elapsed - lead) / STEP_MS);
+      if (currentStep >= 0 && path.length) travel(Math.min(currentStep, path.length - 1));
+      else {
+        setMoving(false);
+        setPosition(origin);
+      }
+      path.forEach((_, index) => {
+        if (index <= currentStep) return;
+        timers.push(window.setTimeout(() => travel(index), lead + index * STEP_MS - elapsed));
+      });
+      timers.push(window.setTimeout(() => {
+        setPosition(player.position);
+        setMoving(false);
+      }, duration - elapsed));
     });
-    timers.push(window.setTimeout(() => {
-      setPosition(player.position);
-      setMoving(false);
-    }, Math.max(0, lead + path.length * STEP_MS - elapsed)));
-    return () => timers.forEach(clearTimeout);
+    return () => {
+      cancelAnimationFrame(frame);
+      timers.forEach(clearTimeout);
+    };
   }, [
     eventId,
     kind,

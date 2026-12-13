@@ -27,6 +27,14 @@ export type Player = {
   quit?: boolean;
 };
 export type TradeStatus = "accepted" | "rejected" | "withdrawn" | "canceled" | "countered";
+export const tradeStatusLabel: Record<TradeStatus, string> = {
+  accepted: "Accepted",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+  canceled: "Canceled",
+  countered: "Countered",
+};
+
 export type TradeAction = "accept_trade" | "reject_trade" | "cancel_trade" | "counter";
 export type Trade = {
   id?: string;

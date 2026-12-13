@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { LiveTradeOffer, TradeSummary, tradeStatusLabel } from "./GamePanels";
+import { LiveTradeOffer, TradeSummary } from "./GamePanels";
+import { tradeStatusLabel } from "./types";
 import type { Room, Trade, TradeAction } from "./types";
 
 const categories = [

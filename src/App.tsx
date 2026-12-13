@@ -12,7 +12,6 @@ import {
   TradeBuilder,
   TradeSummary,
   LiveTradeOffer,
-  tradeStatusLabel,
 } from "./GamePanels";
 import { GameLog } from "./GameLog";
 import { DrawnCard } from "./DrawnCard";
@@ -32,7 +31,7 @@ import {
 } from "./motion";
 import type { GameEvent } from "./gameMotion";
 
-import { THEMES, GROUP_COLORS } from "./types";
+import { THEMES, GROUP_COLORS, tradeStatusLabel } from "./types";
 import type { Room, Player, Space, Profile, ThemeId, Trade, TradeAction } from "./types";
 
 const API =
@@ -1186,6 +1185,8 @@ function App() {
     setQuitMode(mode);
   };
   const auction = room.phase === "auction" ? room.auction : null;
+  const canAffordProperty = (currentPlayer?.cash ?? 0) >= (purchaseDeed?.price ?? 0);
+  const activeName = active?.name || "The active player";
   const drawnCard = room.phase === "card" && !moving ? room.pendingCard : null;
   const buyer = purchase && room.players.find((p) => p.id === purchase.playerId);
   const boughtSpace = purchase?.space === undefined ? undefined : board[purchase.space];
@@ -1489,7 +1490,7 @@ function App() {
               )}
             </div>
           )}
-          {!auction && !currentPlayer?.quit && <div className="action-panel">
+          {!auction && !spectating && room.phase !== "done" && (moving || !isMyTurn || room.phase !== "end") && <div className="action-panel">
             <div className="action-heading">
               <span className="section-kicker">YOUR MOVE</span>
               <span className="turn-status">
@@ -1539,7 +1540,7 @@ function App() {
                   </div>
                 </div>
                 <p className="action-copy">
-                  Looks like a chance to claim a piece of the board.
+                  {canAffordProperty ? "Buy at the listed price or send this property to auction." : "You need more cash to buy this property. Send it to auction to continue."}
                 </p>
                 <div className="price-line">
                   <span>BUY IT FOR</span>
@@ -1547,31 +1548,25 @@ function App() {
                 </div>
                 <button
                   className="primary-button action-button"
-                  disabled={moving}
+                  disabled={moving || !connected || !canAffordProperty}
                   onClick={() => send("buy")}
                 >
                   BUY {purchaseDeed?.type === "company" ? theme.singular.toUpperCase() : "PROPERTY"} <span>→</span>
                 </button>
-                <button className="text-button" onClick={() => send("decline")}>
+                <button className="text-button" disabled={!connected} onClick={() => send("decline")}>
                   Pass and start an auction
                 </button>
               </>
             ) : (
-              <>
-                <div className="empty-action">
-                  <div>🎲</div>
-                  <h2>
-                    {room.phase === "roll"
-                      ? "Ready when you are."
-                      : "The table is in motion."}
-                  </h2>
-                  <p>
-                    {room.phase === "roll"
-                      ? (isMyTurn ? "Roll the dice in the center of the board." : `Waiting for ${active?.name || "the active player"} to roll.`)
-                      : "Watch the action unfold and plan your next move."}
-                  </p>
-                </div>
-              </>
+              <div className="empty-action">
+                {room.phase === "roll" && (
+                  <h2>{isMyTurn ? "Roll the dice to take your turn." : `Waiting for ${activeName} to roll.`}</h2>
+                )}
+                {room.phase === "buy" && <h2>{activeName} is considering {purchaseDeed?.name || "a property"}.</h2>}
+                {room.phase === "card" && <h2>{activeName} is reading a card.</h2>}
+                {room.phase === "debt" && <h2>{activeName} has a payment to resolve.</h2>}
+                {room.phase === "end" && <h2>Waiting for {activeName} to end their turn.</h2>}
+              </div>
             )}
           </div>}
           <GameLog key={room.code} room={room} selfId={playerId} locked={!connected || moving}
