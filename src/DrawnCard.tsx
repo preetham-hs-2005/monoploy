@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { BoardCard, ThemeId } from "./types";
-import { BoardSymbol } from "./BoardSymbol";
+import { BoardArtwork } from "./BoardArtwork";
 
 const revealMs = 520;
 
@@ -92,7 +92,7 @@ export function DrawnCard({ card, theme, playerName, canContinue, connected, onC
             (canClick ? proceed.current : face.current)?.focus();
           }
         }}>
-        <BoardSymbol kind={card.deck} />
+        <BoardArtwork theme={theme} scene={card.deck} className="draw-card-art" />
         <h2 id="draw-card-title">{title}</h2>
         <p id="draw-card-description">{card.description}</p>
         <span id="draw-card-instruction">

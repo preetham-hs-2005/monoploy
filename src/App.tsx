@@ -17,7 +17,8 @@ import { GameLog } from "./GameLog";
 import { DrawnCard } from "./DrawnCard";
 import { CircuitOutline } from "./CircuitOutline";
 import { BoardSymbol } from "./BoardSymbol";
-import { boardSymbolFor } from "./boardSymbols";
+import { BoardArtwork } from "./BoardArtwork";
+import { illustrationFor, propertySymbolFor } from "./boardSymbols";
 import { LANDMARKS, landmarkPhotoUrl } from "./landmarks";
 import "./experience.css";
 import "./App.css";
@@ -1392,6 +1393,7 @@ function App() {
                     />
                   ) : (
                     <>
+                      <BoardArtwork theme={theme.id} scene="center" className="board-center-art" />
                       <div className="center-title">
                         MONOPOLY<span>{theme.title}</span>
                       </div>
@@ -1683,7 +1685,8 @@ function BoardTile({
   const logo = theme === "companies" && property ? COMPANY_LOGOS[space.name] : undefined;
   const circuit = theme === "f1" && space.type === "company";
   const landmark = theme === "places" && space.type === "company" ? LANDMARKS[space.name] : undefined;
-  const symbol = boardSymbolFor(space, theme);
+  const scene = illustrationFor(space);
+  const symbol = property ? propertySymbolFor(space, theme) : undefined;
   const tax = space.type === "tax" ? space.amount ?? (space.name === "Luxury Tax" ? 100 : 200) : null;
   const mark = space.icon || "✦";
   const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
@@ -1701,7 +1704,8 @@ function BoardTile({
       }
       data-edge={side}
       data-space={index}
-      data-space-kind={symbol}
+      data-space-kind={scene || symbol}
+      data-illustrated={scene ? true : undefined}
       data-development={buildings > 0 ? buildings : undefined}
       data-company-logo={logo ? logo[0] : undefined}
       data-circuit={circuit || undefined}
@@ -1711,6 +1715,7 @@ function BoardTile({
       aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
+      {scene && <BoardArtwork theme={theme} scene={scene} className="tile-scene" />}
       {landmark && (
         <span className="tile-landmark" aria-hidden="true">
           <img src={landmarkPhotoUrl(landmark, dark)} data-night={dark || undefined} alt="" decoding="async"
@@ -1746,7 +1751,7 @@ function BoardTile({
           )}
           {circuit && <CircuitOutline name={space.name} />}
           {symbol && <BoardSymbol kind={symbol} />}
-          {!property && !symbol && <span className="special-icon" aria-hidden="true">{mark}</span>}
+          {!property && !scene && <span className="special-icon" aria-hidden="true">{mark}</span>}
           <b className={property ? "tile-name" : "special-name"}>
             {shortLabel ? (
               <>

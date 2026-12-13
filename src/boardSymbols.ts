@@ -1,10 +1,12 @@
 import type { Space, ThemeId } from "./types";
 
+export type IllustrationKind = "go" | "chance" | "chest" | "jail" | "go-to-jail" | "parking" | "income-tax" | "luxury-tax";
+
 export type BoardSymbolKind =
-  | "chance" | "chest" | "jail" | "go-to-jail" | "parking" | "income-tax" | "luxury-tax"
   | "support-car" | "train" | "cargo-plane" | "wind-tunnel" | "simulator" | "power" | "water";
 
-const SPECIAL_SYMBOLS: Record<string, BoardSymbolKind> = {
+const SPECIAL_ILLUSTRATIONS: Partial<Record<Space["type"], IllustrationKind>> = {
+  go: "go",
   chance: "chance",
   chest: "chest",
   jail: "jail",
@@ -31,7 +33,11 @@ const BOARD_PROPERTY_SYMBOLS: Partial<Record<ThemeId, Record<string, BoardSymbol
   },
 };
 
-export function boardSymbolFor(space: Space, theme: ThemeId): BoardSymbolKind | undefined {
+export function illustrationFor(space: Space): IllustrationKind | undefined {
   if (space.type === "tax") return space.name === "Luxury Tax" ? "luxury-tax" : "income-tax";
-  return SPECIAL_SYMBOLS[space.type] || BOARD_PROPERTY_SYMBOLS[theme]?.[space.name];
+  return SPECIAL_ILLUSTRATIONS[space.type];
+}
+
+export function propertySymbolFor(space: Space, theme: ThemeId): BoardSymbolKind | undefined {
+  return BOARD_PROPERTY_SYMBOLS[theme]?.[space.name];
 }
