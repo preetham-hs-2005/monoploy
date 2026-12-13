@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { BoardCard, ThemeId } from "./types";
-import { BoardArtwork } from "./BoardArtwork";
+import { SpecialSpaceMark } from "./SpecialSpaceMark";
 
 const revealMs = 520;
 
@@ -92,8 +92,10 @@ export function DrawnCard({ card, theme, playerName, canContinue, connected, onC
             (canClick ? proceed.current : face.current)?.focus();
           }
         }}>
-        <BoardArtwork theme={theme} scene={card.deck} className="draw-card-art" />
-        <h2 id="draw-card-title">{title}</h2>
+        <div className="deck-heading">
+          <SpecialSpaceMark kind={card.deck} />
+          <h2 id="draw-card-title">{title}</h2>
+        </div>
         <p id="draw-card-description">{card.description}</p>
         <span id="draw-card-instruction">
           {closing ? "Returning to the board…" : canContinue ? "Click card to continue" : `Waiting for ${playerName} to continue`}

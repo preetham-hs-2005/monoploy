@@ -4,8 +4,8 @@ import { GROUP_COLORS } from "./types";
 import type { Player, Room, Trade, TradeAction } from "./types";
 import { displayPlayerColor } from "./motion";
 import { CircuitOutline } from "./CircuitOutline";
-import { BoardArtwork } from "./BoardArtwork";
-import { illustrationFor } from "./boardSymbols";
+import { SpecialSpaceMark } from "./SpecialSpaceMark";
+import { specialSpaceKind } from "./boardSymbols";
 import { LANDMARKS, landmarkPhotoUrl } from "./landmarks";
 export function Modal({
   title,
@@ -477,7 +477,7 @@ export function DeedCard({
 }) {
   const space = room.board![index];
   const boardTheme = room.theme ?? "companies";
-  const scene = illustrationFor(space);
+  const special = specialSpaceKind(space);
   const landmark = room.theme === "places" && space.type === "company" ? LANDMARKS[space.name] : undefined;
   const owner = room.players.find((p) => p.id === room.owned?.[String(index)]);
   const level = room.buildings?.[String(index)] || 0;
@@ -514,9 +514,9 @@ export function DeedCard({
   return (
     <Modal title={space.name} onClose={onClose} className="title-deed-dialog">
       {!price ? (
-        scene ? (
-          <div className="space-preview" data-board={boardTheme} data-space-kind={scene}>
-            <BoardArtwork theme={boardTheme} scene={scene} className="space-preview-art" />
+        special ? (
+          <div className="space-preview" data-board={boardTheme} data-space-kind={special}>
+            <SpecialSpaceMark kind={special} />
             <p>{description[space.type]}</p>
           </div>
         ) : <p className="space-description">{description[space.type]}</p>
