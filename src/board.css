@@ -1048,3 +1048,67 @@
     animation: none !important;
   }
 }
+
+/* Keep the F1 labels readable on both the tall and shallow sides of the board. */
+.board[data-board="f1"] .tile-content {
+  gap: clamp(1px, .29cqw, 2px);
+  padding:
+    calc(1px + var(--tile-top, 0px))
+    calc(1px + var(--tile-right, 0px))
+    calc(1px + var(--tile-bottom, 0px))
+    calc(1px + var(--tile-left, 0px));
+}
+.board[data-board="f1"] :is(.tile-name, .special-name) {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  hyphens: manual;
+  text-wrap: balance;
+  -webkit-line-clamp: unset;
+  font-size: clamp(6.4px, 1.46cqw, 13px);
+  font-weight: 750;
+  line-height: 1.08;
+}
+.board[data-board="f1"] .special-name {
+  font-size: clamp(6.2px, 1.33cqw, 12px);
+}
+.board[data-board="f1"] :is(.tile-mark, .special-icon) {
+  margin: 0;
+  font-size: clamp(8px, 1.48cqw, 15px);
+}
+.board[data-board="f1"] .tile-content small {
+  font-size: clamp(6px, 1.18cqw, 10px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.f1-label-short {
+  display: none;
+}
+@container (max-width: 550px) {
+  .board[data-board="f1"] .f1-label-full {
+    display: none;
+  }
+  .board[data-board="f1"] .f1-label-short {
+    display: inline;
+  }
+}
+.tile-meta {
+  display: contents;
+}
+.board[data-board="f1"] .tile[data-edge="left"] .tile-meta,
+.board[data-board="f1"] .tile[data-edge="right"] .tile-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--f1-meta-gap, 3px);
+  width: 100%;
+}
+@container (max-width: 330px) {
+  .board[data-board="f1"] .tile-content {
+    row-gap: 0;
+  }
+  .board[data-board="f1"] {
+    --f1-meta-gap: 1px;
+  }
+}

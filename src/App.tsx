@@ -1320,7 +1320,7 @@ function App() {
             aria-label="Game board. Scroll to explore when zoomed."
           >
             <div className="board-wrap" style={{ width: `${zoom * 100}%` }}>
-              <div className={`board ${purchase ? "is-celebrating" : ""}`}>
+              <div className={`board ${purchase ? "is-celebrating" : ""}`} data-board={theme.id}>
                 <div className={`board-center ${auction ? "auction-center" : ""}`}>
                   {auction ? (
                     <AuctionPanel
@@ -1587,6 +1587,22 @@ function App() {
   );
 }
 
+const F1_LABEL_BREAKS: Record<string, string> = {
+  Barcelona: "Barce\u00adlona",
+  Hungaroring: "Hunga\u00adroring",
+  Melbourne: "Mel\u00adbourne",
+  Montreal: "Mon\u00adtreal",
+  Shanghai: "Shang\u00adhai",
+  Silverstone: "Silver\u00adstone",
+  Simulator: "Simu\u00adlator",
+  Singapore: "Singa\u00adpore",
+  Zandvoort: "Zand\u00advoort",
+};
+const F1_SHORT_LABELS: Record<string, string> = {
+  "Community Chest": "Chest",
+  "Jail / Just Visiting": "Jail / Visiting",
+};
+
 function BoardTile({
   space,
   theme,
@@ -1620,6 +1636,8 @@ function BoardTile({
   const { row, col } = gridPosition(index);
   const side = corner ? undefined : row === 1 ? "top" : row === 11 ? "bottom" : col === 1 ? "left" : "right";
   const property = ["company", "railroad", "utility"].includes(space.type);
+  const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
+  const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
   return (
     <button
       type="button"
@@ -1635,7 +1653,7 @@ function BoardTile({
       data-space={index}
       onClick={onSelect}
       title={owner ? `${space.name} · ${owner.name}` : space.name}
-      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}`}
+      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
       {space.type === "company" && (
@@ -1652,14 +1670,23 @@ function BoardTile({
           <span className={property ? "tile-mark" : "special-icon"}>
             {(theme === "companies" && COMPANY_MARKS[space.name]) || space.icon || "✦"}
           </span>
-          <b className={property ? "tile-name" : "special-name"}>{space.name}</b>
-          {space.price && <small>${space.price}</small>}
-          {buildings > 0 && (
-            <span className="tile-buildings">
-              {buildings === 5 ? "▥ HOTEL" : "⌂".repeat(buildings)}
-            </span>
-          )}
-          {mortgaged && <span className="tile-mortgage">MORTGAGED</span>}
+          <b className={property ? "tile-name" : "special-name"}>
+            {shortLabel ? (
+              <>
+                <span className="f1-label-full">{tileLabel}</span>
+                <span className="f1-label-short">{shortLabel}</span>
+              </>
+            ) : tileLabel}
+          </b>
+          <div className="tile-meta">
+            {space.price && <small>${space.price}</small>}
+            {buildings > 0 && (
+              <span className="tile-buildings">
+                {buildings === 5 ? "▥ HOTEL" : "⌂".repeat(buildings)}
+              </span>
+            )}
+            {mortgaged && <span className="tile-mortgage">{theme === "f1" ? "MTG" : "MORTGAGED"}</span>}
+          </div>
         </div>
       )}
       {owner && (

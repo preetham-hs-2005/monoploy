@@ -197,6 +197,8 @@ export function Pawn({
           "--offset-x": `${dx}px`,
           "--offset-y": `${dy}px`,
           "--token-direction": `${direction}deg`,
+          "--inward-x": col === 1 ? 1 : col === 11 ? -1 : 0,
+          "--inward-y": row === 1 ? 1 : row === 11 ? -1 : 0,
         } as CSSProperties
       }
       title={`${player.name} · space ${position}`}
