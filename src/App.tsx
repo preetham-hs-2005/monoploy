@@ -60,35 +60,35 @@ const COLOR_NAMES: Record<string, string> = {
   "#29bed0": "Lime",
   "#8794a7": "Silver",
 };
-const COMPANY_MARKS: Record<string, string> = {
-  "McDonald’s": "M",
-  Starbucks: "✳",
-  Zara: "Z",
-  Adidas: "Ⅲ",
-  Nike: "✓",
-  Spotify: "◖",
-  Netflix: "N",
-  Disney: "D",
-  Toyota: "T",
-  BMW: "✦",
-  Tesla: "T",
-  eBay: "e",
-  Shopify: "S",
-  Amazon: "a",
-  Samsung: "S",
-  Apple: "●",
-  Microsoft: "▦",
-  Anthropic: "A",
-  "Google DeepMind": "G",
-  OpenAI: "◎",
-  AMD: "A",
-  NVIDIA: "N",
-  DHL: "D",
-  FedEx: "F",
-  UPS: "U",
-  Maersk: "M",
-  "AT&T": "◉",
-  Vodafone: "V",
+const COMPANY_LOGOS: Record<string, readonly [slug: string, color?: string]> = {
+  "McDonald’s": ["mcdonalds", "#fbc817"],
+  Starbucks: ["starbucks", "#006241"],
+  Zara: ["zara"],
+  Adidas: ["adidas"],
+  Nike: ["nike"],
+  Spotify: ["spotify", "#1db954"],
+  Netflix: ["netflix", "#e50914"],
+  Disney: ["disney"],
+  Toyota: ["toyota", "#eb0a1e"],
+  BMW: ["bmw", "#0066b1"],
+  Tesla: ["tesla", "#cc0000"],
+  eBay: ["ebay", "#e53238"],
+  Shopify: ["shopify", "#69a342"],
+  Amazon: ["amazon", "#e28700"],
+  Samsung: ["samsung", "#1428a0"],
+  Apple: ["apple"],
+  Microsoft: ["microsoft"],
+  Anthropic: ["anthropic"],
+  "Google DeepMind": ["deepmind", "#4285f4"],
+  OpenAI: ["openai"],
+  AMD: ["amd", "#ed1c24"],
+  NVIDIA: ["nvidia", "#76b900"],
+  DHL: ["dhl", "#d40511"],
+  FedEx: ["fedex", "#4d148c"],
+  UPS: ["ups", "#714521"],
+  Maersk: ["maersk"],
+  "AT&T": ["att"],
+  Vodafone: ["vodafone", "#e60000"],
 };
 
 function getIdentity() {
@@ -1652,8 +1652,9 @@ function BoardTile({
   const side = corner ? undefined : row === 1 ? "top" : row === 11 ? "bottom" : col === 1 ? "left" : "right";
   const property = ["company", "railroad", "utility"].includes(space.type);
   const hotel = buildings === 5;
-  const mark = (theme === "companies" && COMPANY_MARKS[space.name]) || space.icon || "✦";
-  const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
+  const logo = theme === "companies" && property ? COMPANY_LOGOS[space.name] : undefined;
+  const mark = space.icon || "✦";
+  const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : logo?.[0] === "deepmind" ? "DeepMind" : space.name;
   const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
   return (
     <button
@@ -1669,6 +1670,7 @@ function BoardTile({
       data-edge={side}
       data-space={index}
       data-development={buildings > 0 ? buildings : undefined}
+      data-company-logo={logo ? logo[0] : undefined}
       onClick={onSelect}
       title={owner ? `${space.name} · ${owner.name}` : space.name}
       aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
@@ -1695,6 +1697,12 @@ function BoardTile({
         </div>
       ) : (
         <div className="tile-content">
+          {logo && (
+            <svg className="company-logo" aria-hidden="true" focusable="false"
+              style={{ "--brand-ink": logo[1] } as React.CSSProperties}>
+              <use href={`${import.meta.env.BASE_URL}company-logos.svg#${logo[0]}`} width="100%" height="100%" />
+            </svg>
+          )}
           {!property && <span className="special-icon" aria-hidden="true">{mark}</span>}
           <b className={property ? "tile-name" : "special-name"}>
             {shortLabel ? (
@@ -1706,7 +1714,7 @@ function BoardTile({
           </b>
           {property && (
             <div className="tile-meta">
-              <span className="tile-mark" aria-hidden="true">{mark}</span>
+              {!logo && <span className="tile-mark" aria-hidden="true">{mark}</span>}
               {space.price != null && <small>{money(space.price)}</small>}
             </div>
           )}
