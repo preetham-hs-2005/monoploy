@@ -397,12 +397,18 @@ html[data-theme] .board[data-board="companies"] .center-roll {
 
 html[data-theme] .board[data-board="f1"] .center-title {
   position: absolute;
-  top: 5%;
+  top: 4%;
+  padding-block: .35em;
   color: var(--grid-title);
   font-weight: 800;
   font-style: italic;
 }
 html[data-theme] .board[data-board="f1"] .center-title span { color: var(--grid-subtitle); }
+@container (max-width: 400px) {
+  html[data-theme] .board[data-board="f1"] .center-title {
+    font-size: clamp(13px, 4.5cqw, 20px);
+  }
+}
 .f1-straight {
   position: absolute;
   inset: 0;
