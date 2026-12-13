@@ -219,7 +219,6 @@ html[data-theme] .board[data-board] .board-center:not(.auction-center) {
   --material-light: radial-gradient(ellipse at 50% 28%, #fcfdfa, #e6eeea 92%);
   --exchange-ink: #172e31;
   --exchange-accent: #216b54;
-  --exchange-button-ink: #fffef7;
   --exchange-up: #2f8b71;
   --exchange-down: #b95659;
   --exchange-rule: #2e685c28;
@@ -229,7 +228,6 @@ html[data-theme="dark"] .board[data-board="companies"] {
   --material-light: radial-gradient(ellipse at 50% 28%, #182932, #0d1419 83%);
   --exchange-ink: #e6f2ef;
   --exchange-accent: #83e0ba;
-  --exchange-button-ink: #10251c;
   --exchange-up: #63ddb0;
   --exchange-down: #f07b82;
   --exchange-rule: #91d8b337;
@@ -245,6 +243,9 @@ html[data-theme="dark"] .board[data-board="companies"] {
   --material-base: #252829;
   --grid-title: #161b23;
   --grid-subtitle: #272e39;
+  --roll-ink: #fff1e8;
+  --roll-accent: #f28c79;
+  --roll-shadow: 0 1px 4px #000, 0 0 8px #000b;
 }
 html[data-theme="dark"] .board[data-board="f1"] {
   --material-base: #090909;
@@ -259,8 +260,6 @@ html[data-theme="dark"] .board[data-board="f1"] {
   --map-line: #9d74303b;
   --map-foreground: #241e16;
   --map-label: #6c4f26;
-  --map-button: #755224;
-  --map-button-ink: #fffaf0;
 }
 html[data-theme] .board[data-board="places"] .board-center:not(.auction-center) {
   box-shadow: inset 0 0 0 1px var(--map-line);
@@ -286,8 +285,6 @@ html[data-theme="dark"] [data-board="places"] {
   --map-line: #bd97442b;
   --map-foreground: #f6e9cf;
   --map-label: #e1c48e;
-  --map-button: #d3b474;
-  --map-button-ink: #21190e;
 }
 html[data-theme="dark"] .board[data-board="places"] {
   --frame-finish: #806533;
@@ -354,9 +351,9 @@ html[data-theme] .board[data-board="companies"] .center-title span {
 @container (max-width: 400px) {
   .board[data-board="companies"] .center-dice { top: 77%; }
 }
-html[data-theme] .board[data-board="companies"] .center-roll {
-  background: var(--exchange-accent);
-  color: var(--exchange-button-ink);
+.board[data-board="companies"] {
+  --roll-ink: var(--exchange-ink);
+  --roll-accent: var(--exchange-accent);
 }
 .exchange-chart {
   position: absolute;
@@ -439,24 +436,6 @@ html[data-theme="dark"] .board[data-board="f1"] .board-center:not(.auction-cente
   top: 72%;
   transform: translateY(-50%);
 }
-html[data-theme] .board[data-board="f1"] .center-roll {
-  background: none;
-  border: 0;
-  box-shadow: none;
-  color: #fff1e8;
-  text-shadow: 0 1px 4px #000, 0 0 8px #000b;
-  text-decoration: underline;
-  text-decoration-color: #f28c79;
-  text-underline-offset: .33em;
-}
-html[data-theme] .board[data-board="f1"] .center-roll:hover:not(:disabled) {
-  color: #ffc2b2;
-}
-html[data-theme] .board[data-board="f1"] .center-roll:focus-visible {
-  outline: 2px solid #ffc2b2;
-  outline-offset: 1px;
-}
-
 html[data-theme] .board[data-board="places"] .center-title {
   position: absolute;
   top: 4%;
@@ -489,10 +468,27 @@ html[data-theme] .board[data-board] .center-roll {
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--roll-ink);
+  text-shadow: var(--roll-shadow, none);
+  text-decoration: underline;
+  text-decoration-color: var(--roll-accent);
+  text-underline-offset: .33em;
 }
-html[data-theme] .board[data-board="places"] .center-roll {
-  background: var(--map-button);
-  color: var(--map-button-ink);
+html[data-theme] .board[data-board] .center-roll:hover:not(:disabled) {
+  background: none;
+  box-shadow: none;
+  color: var(--roll-accent);
+}
+html[data-theme] .board[data-board] .center-roll:focus-visible {
+  outline: 2px solid var(--roll-accent);
+  outline-offset: 1px;
+}
+.board[data-board="places"] {
+  --roll-ink: var(--map-foreground);
+  --roll-accent: var(--map-label);
 }
 
 /* Board marks are stamped into tickets, plaques and pit signs. */
