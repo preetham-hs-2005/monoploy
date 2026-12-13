@@ -920,7 +920,7 @@ def execute(room, player_id, packet):
             else:
                 path += [(last + step) % 40 for step in range(1, (event["to"] - last + 40) % 40 + 1)]
         event["path"] = path
-        duration = 1.1 + len(path) * .32 + .2
+        duration = .82 + len(path) * .32 + .2
         event["startedAt"] = time.time()
         event["revealAt"] = time.time() + duration
         room["_beforeRoll"] = before

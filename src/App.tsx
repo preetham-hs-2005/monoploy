@@ -219,7 +219,7 @@ function App() {
       );
       setRolling(rollingRemaining > 0);
       setMotionBusy(remaining > 0);
-      if (rollingRemaining > 800) playTableSound("roll");
+      if (rollingRemaining > ROLL_MS * .65) playTableSound("roll");
       const elapsed = Date.now() - (event.startedAt ?? Date.now() / 1000) * 1000;
       for (let step = 0; step < movementSteps(event); step++) {
         const delay = ROLL_MS + (step + .72) * STEP_MS - elapsed;

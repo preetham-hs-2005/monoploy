@@ -22,7 +22,7 @@ export function displayPlayerColor(color?: string, index = 0) {
   return color ? seatColors.get(color) || color : fallbackColors[index % fallbackColors.length];
 }
 
-export const ROLL_MS = 1100;
+export const ROLL_MS = 820;
 export const STEP_MS = 320;
 
 export function gridPosition(index: number) {

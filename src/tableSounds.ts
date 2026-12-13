@@ -64,9 +64,9 @@ export function playTableSound(cue: "roll" | "step" | "land" | "purchase") {
   if (audio.state !== "running") return;
   const at = audio.currentTime + 0.008;
   if (cue === "roll") {
-    const impacts = [0.015, 0.23, 0.5, 0.68, 0.81, 0.9, 0.98];
+    const impacts = [0.016, 0.466, 0.648, 0.762];
     impacts.forEach((delay, index) => {
-      tap(at + delay, index < 3 ? 820 + index * 170 : 1430 - index * 76, 0.38 - index * 0.038, 0.075);
+      tap(at + delay, 820 + index * 118, [0.12, 0.36, 0.23, 0.12][index], 0.075);
       bell(at + delay, 135 - index * 5, 0.11, 0.072, "triangle");
     });
   } else if (cue === "step") {

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { drawDice } from "./diceRender";
 
 import {
   displayPlayerColor,
@@ -17,45 +18,59 @@ function trackCenter(track: number) {
   return ((1.6 + track - 2 + 0.5) / 12.2) * 100;
 }
 
-const faces = [
-  { name: "front", value: 1, x: 0, y: 0 },
-  { name: "right", value: 2, x: 0, y: -90 },
-  { name: "top", value: 3, x: -90, y: 0 },
-  { name: "bottom", value: 4, x: 90, y: 0 },
-  { name: "left", value: 5, x: 0, y: 90 },
-  { name: "back", value: 6, x: 0, y: 180 },
-];
-const pips = [[5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
-
 export function Dice({ values, rolling, large = false }: {
   values?: number[] | null;
   rolling: boolean;
   large?: boolean;
 }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const first = values?.[0] ?? 1;
+  const second = values?.[1] ?? 1;
+  const settled = useRef([first, second]);
+  useLayoutEffect(() => {
+    const element = canvas.current;
+    const context = element?.getContext("2d");
+    if (!element || !context) return;
+    const result = [first, second];
+    const prior = settled.current;
+    const animate = rolling && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const started = performance.now();
+    let frame = 0;
+    let width = 0;
+    let height = 0;
+    const measure = () => {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      width = element.clientWidth;
+      height = element.clientHeight;
+      element.width = Math.round(width * dpr);
+      element.height = Math.round(height * dpr);
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    const paint = (now: number) => {
+      const progress = animate ? Math.min(1, (now - started) / ROLL_MS) : 1;
+      if (width && height) drawDice(context, width, height, result, prior, progress);
+      return progress;
+    };
+    const tick = (now: number) => {
+      if (paint(now) < 1) frame = requestAnimationFrame(tick);
+    };
+    const resized = new ResizeObserver(() => {
+      measure();
+      paint(performance.now());
+    });
+    measure();
+    tick(started);
+    resized.observe(element);
+    if (!rolling) settled.current = result;
+    return () => {
+      cancelAnimationFrame(frame);
+      resized.disconnect();
+    };
+  }, [first, second, rolling]);
   return (
     <div className={`dice-pair physical-dice ${rolling ? "is-rolling" : ""} ${large ? "large-dice" : ""}`}
       aria-label={rolling ? "Rolling dice" : values ? `Dice: ${values.join(" and ")}` : "Dice ready"}>
-      {[0, 1].map((index) => {
-        const face = faces[(values?.[index] || 1) - 1];
-        return (
-          <div className="die-stage" key={index} aria-hidden="true" style={{
-            "--result-x": `${face.x}deg`, "--result-y": `${face.y}deg`,
-            "--roll-direction": index === 0 ? 1 : -1,
-            "--roll-time": `${ROLL_MS}ms`,
-          } as CSSProperties}>
-            <span className="die-shadow" />
-            <div className="die-flight">
-              <div className="die-cube">
-                {faces.map(({name, value}) => (
-                  <div className={`die-face die-${name}`} key={name} data-value={value}>
-                    {Array.from({length: 9}, (_, dot) => <i key={dot} className={pips[value - 1].includes(dot + 1) ? "die-pip" : undefined} />)}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        );
-      })}
+      <canvas ref={canvas} className="dice-canvas" aria-hidden="true" />
     </div>
   );
 }
