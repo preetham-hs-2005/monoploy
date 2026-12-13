@@ -1168,46 +1168,43 @@ html[data-theme="dark"] .company-logo {
   flex-shrink: 0;
 }
 .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .tile-content {
-  display: grid;
-  grid-template:
-    "logo name" min-content
-    "logo price" min-content
-    / minmax(0, .43fr) minmax(0, 1fr);
-  align-content: center;
-  justify-items: center;
-  column-gap: clamp(2px, .6cqw, 6px);
+  gap: clamp(0px, .6cqw - 1.5px, 2px);
 }
 .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .company-logo {
-  grid-area: logo;
-  width: 100%;
-  align-self: center;
-}
-.tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .tile-name {
-  grid-area: name;
-}
-.tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .tile-meta {
-  grid-area: price;
-}
-.tile[data-company-logo] .tile-mortgage {
-  grid-column: 1 / -1;
-  justify-self: center;
+  height: clamp(7px, 2.35cqw, 20px);
+  min-height: 6px;
 }
 @container (max-width: 420px) {
-  .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .tile-content {
-    grid-template:
-      "name name" min-content
-      "logo price" min-content
-      / repeat(2, minmax(0, 1fr));
-    column-gap: 2px;
-  }
-  .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .company-logo {
-    height: clamp(7px, 2.2cqw, 10px);
-  }
   .tile[data-company-logo] .tile-name {
     font-size: clamp(6px, 1.65cqw, 8px);
     overflow-wrap: anywhere;
   }
   .tile[data-company-logo] .tile-content small {
     font-size: 6px;
+  }
+}
+@container (max-width: 350px) {
+  .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .tile-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas:
+      "logo logo price"
+      "name name name"
+      "status status status";
+    align-content: center;
+    justify-items: center;
+    column-gap: 2px;
+  }
+  .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .company-logo {
+    grid-area: logo;
+  }
+  .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .tile-name {
+    grid-area: name;
+  }
+  .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .tile-meta {
+    grid-area: price;
+  }
+  .tile[data-company-logo] .tile-mortgage {
+    grid-area: status;
   }
 }
