@@ -277,8 +277,8 @@
   width: 100%;
   aspect-ratio: 1 / 1;
   --tile: auto;
-  grid-template-columns: var(--end-track, 1.95fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.95fr);
-  grid-template-rows: var(--end-track, 1.95fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.95fr);
+  grid-template-columns: var(--end-track, 1.55fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.55fr);
+  grid-template-rows: var(--end-track, 1.55fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.55fr);
   padding: 4px;
   gap: 1.5px;
   border-radius: 8px;
