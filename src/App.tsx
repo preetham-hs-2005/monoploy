@@ -12,6 +12,7 @@ import {
   TradeBuilder,
   TradeSummary,
 } from "./GamePanels";
+import { GameLog } from "./GameLog";
 import "./experience.css";
 import "./App.css";
 import "./board.css";
@@ -1177,8 +1178,6 @@ function App() {
   const moment = purchase || landing;
   const momentOwner = moment && room.players.find((p) => p.id === moment.playerId);
   const momentSpace = moment?.space ?? moment?.to;
-  const latestLogMatches = !!room.lastAction && room.log.at(-1) === room.lastAction;
-  const previousLog = latestLogMatches ? room.log.slice(-21, -1) : room.log.slice(-20);
   return (
     <main
       className={`game-shell ${expanded ? "board-focused" : ""} ${motionBusy ? "game-in-motion" : ""}`}
@@ -1574,32 +1573,8 @@ function App() {
               </>
             )}
           </div>}
-          <section className="live-table-feed" id="table-activity" aria-label="Live game activity" tabIndex={-1}>
-            <div className="feed-header">
-              <b>GAME LOG</b>
-              <button onClick={() => setDealsOpen(true)}>
-                Deals {room.pendingTrade ? "· Offer pending" : ""}
-              </button>
-            </div>
-            <div className="feed-latest" aria-live="polite">
-              {room.lastAction || "Your table is ready."}
-            </div>
-            <div className="feed-history">
-              {previousLog
-                .reverse()
-                .map((line, i) => <p key={i}>{line}</p>)}
-            </div>
-            {room.pendingTrade && (
-              <div className="pending-table-deal">
-                <TradeSummary trade={room.pendingTrade} room={room} />
-                {room.pendingTrade.fromId === playerId && (
-                  <button className="text-button" onClick={() => send("cancel_trade")}>
-                    Withdraw offer
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
+          <GameLog key={room.code} room={room} selfId={playerId}
+            onDeals={() => setDealsOpen(true)} onWithdraw={() => send("cancel_trade")} />
         </aside>
       </section>
       {room.phase === "done" && (

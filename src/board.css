@@ -118,8 +118,9 @@
 }
 .action-rail {
   grid-area: actions;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
 }
 .action-rail .turn-card,
@@ -130,13 +131,10 @@
 .action-rail .turn-card .roll-button {
   margin-top: 8px;
 }
-.action-rail .live-table-feed {
-  position: static;
-  max-width: none;
-  scroll-margin: 12px;
-}
-.action-rail .feed-history:empty {
-  display: none;
+@media (min-width: 941px) {
+  .action-rail {
+    min-height: calc(100svh - 32px);
+  }
 }
 .action-rail .empty-action {
   padding: 12px 0 4px;
