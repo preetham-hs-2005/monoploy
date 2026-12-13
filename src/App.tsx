@@ -60,7 +60,7 @@ const COLOR_NAMES: Record<string, string> = {
   "#29bed0": "Lime",
   "#8794a7": "Silver",
 };
-const COMPANY_LOGOS: Record<string, readonly [slug: string, color?: string, image?: string]> = {
+const COMPANY_LOGOS: Record<string, readonly [slug: string, color?: string]> = {
   "McDonald’s": ["mcdonalds", "#fbc817"],
   Starbucks: ["starbucks", "#006241"],
   Zara: ["zara"],
@@ -86,7 +86,7 @@ const COMPANY_LOGOS: Record<string, readonly [slug: string, color?: string, imag
   DHL: ["dhl", "#d40511"],
   FedEx: ["fedex", "#4d148c"],
   UPS: ["ups", "#714521"],
-  DTDC: ["dtdc", undefined, "dtdc.png"],
+  "Cathay Cargo": ["cathay-cargo", "#006b6e"],
   "AT&T": ["att"],
   Vodafone: ["vodafone", "#e60000"],
 };
@@ -1697,14 +1697,12 @@ function BoardTile({
         </div>
       ) : (
         <div className="tile-content">
-          {logo && (logo[2] ? (
-            <img className="company-logo company-logo-image" src={`${import.meta.env.BASE_URL}${logo[2]}`} alt="" />
-          ) : (
+          {logo && (
             <svg className="company-logo" aria-hidden="true" focusable="false"
               style={{ "--brand-ink": logo[1] } as React.CSSProperties}>
               <use href={`${import.meta.env.BASE_URL}company-logos.svg#${logo[0]}`} width="100%" height="100%" />
             </svg>
-          ))}
+          )}
           {!property && <span className="special-icon" aria-hidden="true">{mark}</span>}
           <b className={property ? "tile-name" : "special-name"}>
             {shortLabel ? (

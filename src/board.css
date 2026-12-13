@@ -1160,12 +1160,6 @@
   color: color-mix(in srgb, var(--brand-ink, var(--ink)) 83%, var(--ink));
   fill: currentColor;
 }
-.company-logo-image {
-  object-fit: contain;
-}
-html[data-theme="dark"] .company-logo-image {
-  filter: brightness(2.4);
-}
 html[data-theme="dark"] .company-logo {
   color: color-mix(in srgb, var(--brand-ink, var(--ink)) 68%, var(--ink));
 }

@@ -81,7 +81,7 @@ BOARD: list[dict[str, Any]] = [
     {"name": "Meta", "type": "company", "group": "green", "price": 300, "color": COLORS["green"]},
     {"name": "Community Chest", "type": "chest", "icon": "▣"},
     {"name": "OpenAI", "type": "company", "group": "green", "price": 320, "color": COLORS["green"]},
-    {"name": "DTDC", "type": "railroad", "price": 200, "icon": "D"},
+    {"name": "Cathay Cargo", "type": "railroad", "price": 200, "icon": "C"},
     {"name": "Chance", "type": "chance", "icon": "✦"},
     {"name": "AMD", "type": "company", "group": "dark-blue", "price": 350, "color": COLORS["dark-blue"]},
     {"name": "Luxury Tax", "type": "tax", "amount": 100, "icon": "▤"},
@@ -121,7 +121,7 @@ def load_rooms() -> dict[str, dict[str, Any]]:
 
     for room in saved.values():
         board = room.get("board", [])
-        for position, old_name in ((32, "Google DeepMind"), (35, "Maersk"), (35, "Uber")):
+        for position, old_name in ((32, "Google DeepMind"), (35, "Maersk"), (35, "Uber"), (35, "DTDC")):
             if position < len(board) and board[position]["name"] == old_name:
                 board[position]["name"] = BOARD[position]["name"]
                 if "icon" in BOARD[position]:
