@@ -146,6 +146,26 @@ html[data-theme] .tile:not(.go-tile) {
 html[data-theme] .tile.property-tile {
   background: color-mix(in srgb, var(--tile-color) 9%, var(--tile-base));
 }
+html[data-theme] .tile[data-development] {
+  --development-glow: #44c6c1;
+  --development-light: 16%;
+  background:
+    radial-gradient(ellipse at var(--development-origin),
+      color-mix(in srgb, var(--development-glow) var(--development-light), transparent),
+      transparent 82%),
+    color-mix(in srgb, var(--tile-color) 9%, var(--tile-base));
+}
+html[data-theme="dark"] .tile[data-development] {
+  --development-light: 21%;
+}
+html[data-theme] .tile[data-development="5"] {
+  --development-glow: #ffbd52;
+  --development-light: 25%;
+}
+.tile[data-edge="top"] { --development-origin: center top; }
+.tile[data-edge="bottom"] { --development-origin: center bottom; }
+.tile[data-edge="left"] { --development-origin: left center; }
+.tile[data-edge="right"] { --development-origin: right center; }
 html[data-theme] :is(.tile-name, .tile-mark, .special-name) { color: var(--ink); }
 html[data-theme] :is(.tile-content small, .center-dice > span) { color: var(--muted); }
 html[data-theme] .board-center {

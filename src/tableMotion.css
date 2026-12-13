@@ -290,3 +290,14 @@
 @media (prefers-reduced-motion: reduce) {
   .draw-card-layer .draw-card-backdrop { animation-duration: 100ms; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tile-development :is(.development-dot[data-lit], .development-star) {
+    animation: development-light-in 360ms ease-out both;
+  }
+}
+@keyframes development-light-in {
+  from { opacity: .6; transform: scale(.65); }
+  48% { opacity: 1; transform: scale(1.14); }
+  to { opacity: 1; transform: scale(1); }
+}

@@ -304,6 +304,9 @@
 .property-tile:has(.tile-band) {
   --group-band: clamp(3px, .85cqw, 9px);
 }
+.property-tile[data-development] {
+  --group-band: clamp(8px, 2.05cqw, 15px);
+}
 .property-tile:has(.ownership-strip) {
   --owner-band: clamp(3px, .74cqw, 7px);
 }
@@ -439,16 +442,51 @@
 .active-tile {
   box-shadow: inset 0 0 0 3px #e7b635;
 }
-.tile-buildings,
 .tile-mortgage {
+  color: var(--muted);
   font: 700 clamp(6px, 1cqw, 10px)/1 "DM Mono", monospace;
   white-space: nowrap;
 }
-.tile-buildings {
-  color: var(--accent);
+.tile-development {
+  position: absolute;
+  display: grid;
+  grid-auto-flow: column;
+  place-content: center;
+  place-items: center;
+  gap: clamp(1px, .52cqw, 5px);
+  inset: 1px 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tile-color) 22%, #0d1020);
 }
-.tile-mortgage {
-  color: var(--muted);
+:is([data-edge="left"], [data-edge="right"]) .tile-development {
+  grid-auto-flow: row;
+  inset: 2px 1px;
+}
+.development-dot {
+  width: clamp(3.5px, 1.18cqw, 8px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #e9effa30;
+}
+.development-dot[data-lit] {
+  background: radial-gradient(circle at 36% 29%, #efffff 12%, #91f7f1 56%, #2ec9c5);
+  box-shadow: 0 0 4px #88fff0af, 0 0 8px #53e8df70;
+}
+[data-development="5"] .tile-development {
+  background: color-mix(in srgb, #e9ad54 24%, #160e1b);
+}
+.development-star {
+  width: clamp(7px, 1.65cqw, 13px);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 0 3px #ffc15a) drop-shadow(0 0 6px #ffa63fbd);
+}
+.development-star::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #fff9da 15%, #ffe393 50%, #ffb447 90%);
+  clip-path: polygon(50% 0, 64% 34%, 100% 50%, 64% 66%, 50% 100%, 36% 66%, 0 50%, 36% 34%);
 }
 .mortgaged-tile {
   background-image: repeating-linear-gradient(
@@ -944,7 +982,7 @@
   }
 }
 @container (max-width: 700px) {
-  .property-tile:has(.tile-buildings, .tile-mortgage) .tile-mark {
+  .property-tile:has(.tile-mortgage) .tile-mark {
     display: none;
   }
 }
