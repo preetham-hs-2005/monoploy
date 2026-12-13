@@ -4,7 +4,7 @@ import { GROUP_COLORS } from "./types";
 import type { Player, Room, Trade, TradeAction } from "./types";
 import { displayPlayerColor } from "./motion";
 import { CircuitOutline } from "./CircuitOutline";
-import { LANDMARKS } from "./landmarks";
+import { LANDMARKS, landmarkPhotoUrl } from "./landmarks";
 export function Modal({
   title,
   onClose,
@@ -461,10 +461,11 @@ export function TradeBuilder({
 const cashLabel = (amount: number) => `$${amount.toLocaleString()}`;
 
 export function DeedCard({
-  room, index, selfId, connected, serverError, onClose, onAction, onTrade,
+  room, index, dark, selfId, connected, serverError, onClose, onAction, onTrade,
 }: {
   room: Room;
   index: number;
+  dark: boolean;
   selfId: string;
   connected: boolean;
   serverError: string;
@@ -519,7 +520,7 @@ export function DeedCard({
             {landmark && (
               <figure className="deed-landmark">
                 <div className="deed-landmark-photo">
-                  <img src={`${import.meta.env.BASE_URL}landmarks/${landmark.asset}`}
+                  <img src={landmarkPhotoUrl(landmark, dark)} data-night={dark || undefined}
                     alt={landmark.landmark} style={{ objectPosition: landmark.focus }} />
                 </div>
                 <figcaption>
@@ -530,6 +531,7 @@ export function DeedCard({
                     {landmark.licenseUrl
                       ? <a href={landmark.licenseUrl} target="_blank" rel="noreferrer">{landmark.license}</a>
                       : landmark.license}
+                    {dark && " · Night lighting generated from the source photo"}
                   </div>
                 </figcaption>
               </figure>

@@ -197,3 +197,7 @@ export const LANDMARKS: Record<string, Landmark> = {
     focus: "50% 7%",
   },
 };
+
+export function landmarkPhotoUrl(landmark: Landmark, dark: boolean) {
+  return `${import.meta.env.BASE_URL}landmarks/${dark ? "night/" : ""}${landmark.asset}`;
+}

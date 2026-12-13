@@ -52,7 +52,7 @@ The rules reference selected for this implementation is Hasbro's Classic Monopol
 
 F1 circuit artwork by [julesr0y](https://github.com/julesr0y/f1-circuits-svg), sourced via [F1DB](https://github.com/f1db/f1-circuits-svg) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The source paths use tighter view boxes and theme-aware strokes in the game.
 
-The World Places board uses Wikimedia Commons photographs, credited by photographer and license on each title deed. The images are cropped and color-graded in the interface for the day and night themes.
+The World Places board uses Wikimedia Commons photographs, credited by photographer and license on each title deed. Dark mode uses AI-relit nighttime adaptations of the same photographs, with matching aspect ratios and crop positions. The originals and adapted images retain the licenses listed on each deed.
 
 ## Verification
 

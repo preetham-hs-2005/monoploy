@@ -16,7 +16,7 @@ import {
 import { GameLog } from "./GameLog";
 import { DrawnCard } from "./DrawnCard";
 import { CircuitOutline } from "./CircuitOutline";
-import { LANDMARKS } from "./landmarks";
+import { LANDMARKS, landmarkPhotoUrl } from "./landmarks";
 import "./experience.css";
 import "./App.css";
 import "./board.css";
@@ -677,6 +677,7 @@ function App() {
         <DeedCard
           room={room}
           index={selectedSpace}
+          dark={dark}
           selfId={playerId}
           connected={connected && !motionBusy}
           serverError={error}
@@ -1230,6 +1231,24 @@ function App() {
     <main
       className={`game-shell ${expanded ? "board-focused" : ""} ${motionBusy ? "game-in-motion" : ""}`}
     >
+      {dark && theme.id === "places" && (
+        <svg className="landmark-photo-filters" width="0" height="0" aria-hidden="true">
+          {/* Remove blue from dark areas while preserving lit features. */}
+          <filter id="landmark-night-sky" colorInterpolationFilters="sRGB">
+            <feColorMatrix in="SourceGraphic" result="blueMask"
+              values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -10 0 10 0 -.12" />
+            <feColorMatrix in="SourceGraphic" result="shadowMask"
+              values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 -3 0 2" />
+            <feComposite in="blueMask" in2="shadowMask" operator="in" result="blueShadows" />
+            <feFlood floodColor="#000" />
+            <feComposite in2="blueShadows" operator="in" result="blackSky" />
+            <feMerge>
+              <feMergeNode in="SourceGraphic" />
+              <feMergeNode in="blackSky" />
+            </feMerge>
+          </filter>
+        </svg>
+      )}
       {overlays}
       {drawnCard && <DrawnCard key={drawnCard.id} card={drawnCard}
         playerName={room.players.find((p) => p.id === drawnCard.playerId)?.name || "the current player"}
@@ -1403,6 +1422,7 @@ function App() {
                     key={i}
                     space={space}
                     theme={theme.id}
+                    dark={dark}
                     index={i}
                     owned={room.owned || {}}
                     current={moving ? undefined : room.currentPlayerId}
@@ -1624,6 +1644,7 @@ const F1_SHORT_LABELS: Record<string, string> = {
 function BoardTile({
   space,
   theme,
+  dark,
   index,
   players,
   owned,
@@ -1637,6 +1658,7 @@ function BoardTile({
 }: {
   space: Space;
   theme: ThemeId;
+  dark: boolean;
   index: number;
   players: Player[];
   owned: Record<string, string>;
@@ -1685,7 +1707,7 @@ function BoardTile({
     >
       {landmark && (
         <span className="tile-landmark" aria-hidden="true">
-          <img src={`${import.meta.env.BASE_URL}landmarks/${landmark.asset}`} alt="" decoding="async"
+          <img src={landmarkPhotoUrl(landmark, dark)} data-night={dark || undefined} alt="" decoding="async"
             style={{ objectPosition: landmark.focus }} />
         </span>
       )}
