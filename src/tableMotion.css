@@ -1,0 +1,281 @@
+.physical-dice {
+  align-items: end;
+  gap: clamp(8px, 2.45cqw, 25px);
+  perspective: none;
+}
+.die-stage {
+  --die: clamp(24px, 5cqw, 36px);
+  position: relative;
+  width: var(--die);
+  height: var(--die);
+  perspective: 320px;
+}
+.large-dice .die-stage {
+  --die: clamp(36px, 8cqw, 68px);
+  perspective: 520px;
+}
+.die-flight,
+.die-cube,
+.die-face {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.die-cube {
+  transform: rotateX(var(--result-x)) rotateY(var(--result-y));
+}
+.die-shadow {
+  position: absolute;
+  inset: 75% -6% -8%;
+  border-radius: 50%;
+  background: #050510;
+  opacity: .48;
+  filter: blur(6px);
+}
+.die-face {
+  display: grid;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  gap: 9%;
+  padding: 14%;
+  border: 1px solid #d9d9df;
+  border-radius: 17%;
+  backface-visibility: hidden;
+  background: linear-gradient(145deg, #fff 20%, #f6f6f8 65%, #d7d7dd);
+  box-shadow: inset 1px 1px 2px #fff, inset -1px -1px 2px #81818c40;
+}
+.die-front  { transform: translateZ(calc(var(--die) / 2 - .4px)); }
+.die-back   { transform: rotateY(180deg) translateZ(calc(var(--die) / 2 - .4px)); }
+.die-right  { transform: rotateY(90deg) translateZ(calc(var(--die) / 2 - .4px)); }
+.die-left   { transform: rotateY(-90deg) translateZ(calc(var(--die) / 2 - .4px)); }
+.die-top    { transform: rotateX(90deg) translateZ(calc(var(--die) / 2 - .4px)); }
+.die-bottom { transform: rotateX(-90deg) translateZ(calc(var(--die) / 2 - .4px)); }
+.die-pip {
+  align-self: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 62% 70%, #31313a, #101014 72%);
+  box-shadow: inset 0 1px 2px #000a, 0 1px 0 #fff9;
+}
+.is-rolling .die-flight {
+  animation: die-toss var(--roll-time) linear both;
+}
+.is-rolling .die-cube {
+  animation: die-spin var(--roll-time) linear both;
+}
+.is-rolling .die-shadow {
+  animation: die-impact-shadow var(--roll-time) linear both;
+}
+@keyframes die-toss {
+  0%   { transform: translate3d(calc(-70% * var(--roll-direction)), -30%, 12px); animation-timing-function: cubic-bezier(.24,.6,.28,1); }
+  20%  { transform: translate3d(calc(45% * var(--roll-direction)), -108%, 31px); animation-timing-function: cubic-bezier(.48,0,.85,.56); }
+  43%  { transform: translate3d(calc(19% * var(--roll-direction)), 12%, 0); animation-timing-function: ease-out; }
+  57%  { transform: translate3d(calc(-16% * var(--roll-direction)), -35%, 8px); animation-timing-function: ease-in; }
+  71%  { transform: translate3d(calc(-8% * var(--roll-direction)), 2%, 0); animation-timing-function: ease-out; }
+  81%  { transform: translate3d(calc(4% * var(--roll-direction)), -9%, 1px); animation-timing-function: ease-in; }
+  91%  { transform: translate3d(0, 1%, 0); }
+  100% { transform: none; }
+}
+@keyframes die-spin {
+  0% { transform: rotateX(18deg) rotateY(calc(-36deg * var(--roll-direction))) rotateZ(calc(19deg * var(--roll-direction))); }
+  43% { transform: rotateX(380deg) rotateY(calc(327deg * var(--roll-direction))) rotateZ(calc(-19deg * var(--roll-direction))); }
+  71% { transform: rotateX(calc(677deg + var(--result-x))) rotateY(calc(692deg * var(--roll-direction) + var(--result-y))) rotateZ(calc(12deg * var(--roll-direction))); }
+  90% { transform: rotateX(calc(725deg + var(--result-x))) rotateY(calc(717deg * var(--roll-direction) + var(--result-y))) rotateZ(calc(-2deg * var(--roll-direction))); }
+  100% { transform: rotateX(calc(720deg + var(--result-x))) rotateY(calc(720deg * var(--roll-direction) + var(--result-y))); }
+}
+@keyframes die-impact-shadow {
+  0%, 100% { opacity: .52; transform: scaleX(1); }
+  20% { opacity: .17; transform: scaleX(1.65); }
+  43%, 71%, 91% { opacity: .66; transform: scaleX(1.08); }
+  57% { opacity: .32; transform: scaleX(1.25); }
+  81% { opacity: .42; transform: scaleX(1.1); }
+}
+.board-pawn {
+  transition: left 300ms cubic-bezier(.30,.76,.25,1), top 300ms cubic-bezier(.30,.76,.25,1);
+}
+.token-dot {
+  position: relative;
+  z-index: 1;
+}
+.moving-pawn .token-dot {
+  animation: token-step 320ms cubic-bezier(.18,.44,.29,1) infinite;
+}
+.token-trail {
+  position: absolute;
+  top: 50%;
+  right: 50%;
+  width: 218%;
+  height: 49%;
+  border-radius: 100%;
+  transform-origin: right center;
+  transform: translateY(-50%) rotate(var(--token-direction));
+  background: linear-gradient(to left, color-mix(in srgb, var(--pawn-color) 90%, transparent), transparent 92%);
+  filter: blur(4px);
+  opacity: 0;
+}
+.moving-pawn .token-trail {
+  opacity: .84;
+  animation: token-trail 320ms linear infinite;
+}
+@keyframes token-step {
+  0%, 100% { transform: scale(1.05,.94); }
+  42% { transform: scale(.94,1.12) translateY(-13%); }
+  76% { transform: scale(1.10,.95); }
+}
+@keyframes token-trail {
+  0%, 100% { opacity: .37; }
+  37% { opacity: .94; }
+}
+.board-moments,
+.board-purchase {
+  position: absolute;
+  pointer-events: none;
+}
+.board-moments {
+  inset: 4px;
+  z-index: 7;
+}
+.tile-moment {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 0;
+  height: 0;
+  --ring-size: clamp(22px, 7cqw, 54px);
+}
+.moment-ring {
+  position: absolute;
+  width: var(--ring-size);
+  height: var(--ring-size);
+  border-radius: 50%;
+  border: 2px solid var(--moment-color);
+  box-shadow: inset 0 0 11px var(--moment-color), 0 0 12px var(--moment-color);
+  animation: moment-ring 760ms ease-out both;
+}
+.moment-spark {
+  position: absolute;
+  width: clamp(2px, .52cqw, 5px);
+  height: clamp(4px, .9cqw, 10px);
+  border-radius: 45%;
+  background: color-mix(in srgb, var(--moment-color) 63%, white);
+  box-shadow: 0 0 6px var(--moment-color);
+  animation: moment-spark 610ms var(--spark-delay) cubic-bezier(.15,.67,.31,1) both;
+}
+.tile-moment-purchase {
+  --ring-size: clamp(42px, 12cqw, 110px);
+}
+.tile-moment-purchase .moment-spark {
+  animation-duration: 1120ms;
+}
+.tile-moment-purchase .moment-ring {
+  animation-duration: 1250ms;
+}
+.tile.landed-tile::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 1px solid var(--accent);
+  box-shadow: inset 0 0 12px color-mix(in srgb, var(--accent) 61%, transparent);
+  border-radius: 3px;
+  pointer-events: none;
+  animation: landed-tile 870ms ease-out both;
+}
+@keyframes landed-tile {
+  0% { opacity: .96; }
+  100% { opacity: 0; }
+}
+@keyframes moment-ring {
+  0% { opacity: .95; transform: scale(.32); }
+  37% { opacity: .66; }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+@keyframes moment-spark {
+  0% { opacity: 1; transform: rotate(var(--angle)) translateY(calc(var(--ring-size) * -.12)) scale(.8); }
+  100% { opacity: 0; transform: rotate(var(--angle)) translateY(calc(var(--ring-size) * -.98)) scale(.12); }
+}
+.board-purchase {
+  inset: 0;
+  border-radius: inherit;
+  display: grid;
+  place-items: center;
+  z-index: 12;
+  color: var(--ink);
+}
+.purchase-perimeter {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--purchase-color);
+  border-radius: inherit;
+  box-shadow: inset 0 0 clamp(15px, 7cqw, 76px) color-mix(in srgb, var(--purchase-color) 54%, transparent),
+    0 0 26px color-mix(in srgb, var(--purchase-color) 52%, transparent);
+  animation: perimeter-light 1.68s cubic-bezier(.14,.57,.36,1) both;
+}
+.purchase-message {
+  isolation: isolate;
+  display: grid;
+  max-width: 73%;
+  min-width: clamp(160px, 41cqw, 380px);
+  justify-items: center;
+  gap: clamp(4px, 1.2cqw, 11px);
+  padding: clamp(12px, 3.4cqw, 30px);
+  border: 1px solid color-mix(in srgb, var(--purchase-color) 85%, var(--line));
+  border-block-start: 4px solid var(--purchase-color);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 94%, var(--purchase-color));
+  box-shadow: 0 16px 42px #0006, 0 0 35px color-mix(in srgb, var(--purchase-color) 35%, transparent);
+  text-align: center;
+  animation: purchase-reveal 2.85s both;
+}
+/* Keep a subsequent auction’s bid controls visible during a bank sale. */
+.purchase-over-auction .purchase-message {
+  align-self: start;
+  margin-block-start: clamp(6px, 1.4cqw, 18px);
+  min-width: 0;
+  gap: 4px;
+  padding: 7px 16px;
+}
+.purchase-over-auction .purchase-message > strong {
+  font-size: clamp(14px, 2.7cqw, 30px);
+}
+.purchase-message > span:first-child {
+  color: var(--muted);
+  font: 700 clamp(9px, 1.6cqw, 13px)/1 "DM Mono", monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.purchase-message > strong {
+  font: 700 clamp(20px, 5cqw, 48px)/1 "Space Grotesk", sans-serif;
+  overflow-wrap: anywhere;
+}
+.purchase-message > span:last-child {
+  font-size: clamp(11px, 2cqw, 18px);
+}
+@keyframes perimeter-light {
+  0% { opacity: .28; transform: scale(.985); }
+  15% { opacity: .81; transform: scale(1); }
+  57% { opacity: .38; }
+  100% { opacity: 0; }
+}
+@keyframes purchase-reveal {
+  0% { opacity: 0; transform: translateY(12px) scale(.93); }
+  14%, 84% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-5px) scale(.99); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-pawn { transition: none; }
+  .is-rolling :is(.die-flight, .die-cube, .die-shadow),
+  .moving-pawn :is(.token-dot, .token-trail),
+  .purchase-message { animation: none; }
+  .token-trail, .board-moments, .tile.landed-tile::after, .purchase-perimeter { display: none; }
+}
+
+.board .center-title,
+.board .center-dice {
+  transition: opacity 180ms ease;
+}
+.board.is-celebrating .center-title,
+.board.is-celebrating .center-dice {
+  opacity: .16;
+}
+@media (prefers-reduced-motion: reduce) {
+  .board .center-title, .board .center-dice { transition: none; }
+}

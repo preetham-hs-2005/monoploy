@@ -52,6 +52,7 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual(game.public_room(self.room,'host')['phase'],'buy')
         game.execute(self.room,'host',{'action':'buy'})
         self.assertEqual(self.room['owned']['3'],'host')
+        self.assertEqual((self.room['lastEvent']['kind'], self.room['lastEvent']['space'], self.room['lastEvent']['amount']), ('buy', 3, 60))
         self.assertTrue(any(call.kwargs.get('propertiesBought')==1 for call in self.stats.call_args_list))
     def test_private_and_shared_trade_details(self):
         game.execute(self.room,'host',{'action':'start'})
@@ -92,6 +93,8 @@ class SessionFeatures(unittest.TestCase):
         game.execute(self.room, 'host', {'action': 'pass_bid'})
         self.assertEqual(self.room['owned']['3'], 'guest')
         self.assertEqual(self.room['players'][1]['cash'], 1488)
+        sale = self.room['lastEvent']
+        self.assertEqual((sale['kind'], sale['playerId'], sale['space'], sale['amount']), ('buy', 'guest', 3, 12))
         self.assertEqual(self.room['phase'], 'end')
         self.assertEqual(self.room['currentPlayerId'], 'host')
         self.assertIsNotNone(self.room['turnDeadline'])

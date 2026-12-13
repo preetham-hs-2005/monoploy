@@ -15,9 +15,12 @@ import {
 import "./experience.css";
 import "./App.css";
 import "./board.css";
-import { Dice, Pawn } from "./gameMotion";
+import "./tableTheme.css";
+import "./tableMotion.css";
+import { Dice, Pawn, TileMoment } from "./gameMotion";
+import { playTableSound, setTableSound, unlockTableSound } from "./tableSounds";
 import {
-  PLAYER_COLORS,
+  displayPlayerColor,
   ROLL_MS,
   STEP_MS,
   gridPosition,
@@ -49,10 +52,9 @@ const COLOR_NAMES: Record<string, string> = {
   "#8653ca": "Purple",
   "#159d82": "Green",
   "#ed793e": "Orange",
-  "#29bed0": "Cyan",
+  "#29bed0": "Lime",
   "#8794a7": "Silver",
 };
-const TOKEN_LIST = ["🚀", "🦊", "🐸", "🐙", "🦄", "🐼", "🐝", "🦖"];
 const COMPANY_MARKS: Record<string, string> = {
   "McDonald’s": "M",
   Starbucks: "✳",
@@ -163,13 +165,31 @@ function App() {
       active = false;
     };
   }, [user, room?.status, accountOpen]);
+  const [sound, setSound] = useState(() => localStorage.getItem("monopoly-table-sound") !== "off");
+  useEffect(() => {
+    setTableSound(sound);
+    localStorage.setItem("monopoly-table-sound", sound ? "on" : "off");
+  }, [sound]);
+  useEffect(() => {
+    const unlock = () => unlockTableSound();
+    document.addEventListener("pointerdown", unlock);
+    document.addEventListener("keydown", unlock);
+    return () => {
+      document.removeEventListener("pointerdown", unlock);
+      document.removeEventListener("keydown", unlock);
+    };
+  }, []);
   const [rolling, setRolling] = useState(false);
   const [motionBusy, setMotionBusy] = useState(false);
   const [purchase, setPurchase] = useState<GameEvent | null>(null);
+  const [landing, setLanding] = useState<GameEvent | null>(null);
+  const purchaseTimer = useRef(0);
   const seenRoom = useRef("");
   const acceptRoom = useCallback((next: Room) => {
     setRoom(next);
     if (seenRoom.current !== next.code) {
+      clearTimeout(purchaseTimer.current);
+      setPurchase(null);
       seenRoom.current = next.code;
       seenEvent.current = next.lastEvent?.id || "";
       return;
@@ -180,8 +200,10 @@ function App() {
     motionTimers.current.forEach(clearTimeout);
     setRolling(false);
     setMotionBusy(false);
-    setPurchase(null);
+    setLanding(null);
     if (event.kind === "roll") {
+      clearTimeout(purchaseTimer.current);
+      setPurchase(null);
       const remaining = Math.max(
         0,
         (event.revealAt ||
@@ -197,22 +219,38 @@ function App() {
       );
       setRolling(rollingRemaining > 0);
       setMotionBusy(remaining > 0);
-      motionTimers.current.push(
-        window.setTimeout(() => setRolling(false), rollingRemaining),
-      );
-      motionTimers.current.push(
-        window.setTimeout(() => setMotionBusy(false), remaining + 50),
-      );
+      if (rollingRemaining > 800) playTableSound("roll");
+      const elapsed = Date.now() - (event.startedAt ?? Date.now() / 1000) * 1000;
+      for (let step = 0; step < movementSteps(event); step++) {
+        const delay = ROLL_MS + (step + .72) * STEP_MS - elapsed;
+        if (delay > 0 && delay < remaining) {
+          motionTimers.current.push(window.setTimeout(() => playTableSound("step"), delay));
+        }
+      }
+      motionTimers.current.push(window.setTimeout(() => setRolling(false), rollingRemaining));
+      if (remaining > 0) {
+        motionTimers.current.push(window.setTimeout(() => {
+          setMotionBusy(false);
+          if (movementSteps(event) > 0) {
+            setLanding(event);
+            playTableSound("land");
+          }
+        }, remaining + 36));
+        motionTimers.current.push(window.setTimeout(() => setLanding(null), remaining + 980));
+      }
     }
     if (event.kind === "propose_trade") setTradeModal(false);
     if (event.kind === "buy") {
       setPurchase(event);
-      motionTimers.current.push(
-        window.setTimeout(() => setPurchase(null), 1900),
-      );
+      playTableSound("purchase");
+      clearTimeout(purchaseTimer.current);
+      purchaseTimer.current = window.setTimeout(() => setPurchase(null), 2850);
     }
   }, []);
-  useEffect(() => () => motionTimers.current.forEach(clearTimeout), []);
+  useEffect(() => () => {
+    motionTimers.current.forEach(clearTimeout);
+    clearTimeout(purchaseTimer.current);
+  }, []);
 
   const [name, setName] = useState(localStorage.getItem("monopoly-name") || "");
   const [code, setCode] = useState(
@@ -837,7 +875,7 @@ function App() {
               <b>GOOGLE</b>
               <small>MAKE YOUR MOVE</small>
             </div>
-            <div className="hero-token">🚀</div>
+            <div className="hero-token" aria-hidden="true"><span>2</span></div>
             <div className="dice dice-a">⚄</div>
             <div className="dice dice-b">⚂</div>
             <div className="art-caption">
@@ -925,15 +963,16 @@ function App() {
                         <div
                           className="seat-token"
                           style={{
-                            background: p.color,
+                            "--seat-color": displayPlayerColor(p.color, i),
+                            background: displayPlayerColor(p.color, i),
                             borderRadius: "50%",
                             width: 44,
                             height: 44,
                             display: "grid",
                             placeItems: "center",
-                          }}
+                          } as React.CSSProperties}
                         >
-                          {p.token}
+                          {i + 1}
                         </div>
                         <div className="seat-name">
                           {p.name}
@@ -980,7 +1019,7 @@ function App() {
                 </div>
               </label>
               <div>
-                <b className="field-caption">YOUR PAWN COLOR</b>
+                <b className="field-caption">YOUR TOKEN COLOR</b>
                 <div className="color-picker">
                   {PAWN_COLORS.map((color) => (
                     <button
@@ -991,30 +1030,13 @@ function App() {
                       disabled={room.players.some(
                         (p) => p.id !== playerId && p.color === color,
                       )}
-                      style={{ background: color }}
+                      style={{ background: displayPlayerColor(color) }}
                       onClick={() => send("choose_color", { color })}
                     >
                       {currentPlayer?.color === color ? "✓" : ""}
                     </button>
                   ))}
                 </div>
-              </div>
-            </div>
-            <div className="token-pick">
-              <div>
-                <b>CHOOSE YOUR TOKEN</b>
-                <small>Make it yours before the game starts</small>
-              </div>
-              <div className="token-options">
-                {TOKEN_LIST.map((t) => (
-                  <button
-                    key={t}
-                    className={currentPlayer?.token === t ? "selected" : ""}
-                    onClick={() => send("choose_token", { token: t })}
-                  >
-                    {t}
-                  </button>
-                ))}
               </div>
             </div>
             <div className="theme-picker">
@@ -1150,6 +1172,11 @@ function App() {
     setQuitMode(mode);
   };
   const auction = room.phase === "auction" ? room.auction : null;
+  const buyer = purchase && room.players.find((p) => p.id === purchase.playerId);
+  const boughtSpace = purchase?.space === undefined ? undefined : board[purchase.space];
+  const moment = purchase || landing;
+  const momentOwner = moment && room.players.find((p) => p.id === moment.playerId);
+  const momentSpace = moment?.space ?? moment?.to;
   const latestLogMatches = !!room.lastAction && room.log.at(-1) === room.lastAction;
   const previousLog = latestLogMatches ? room.log.slice(-21, -1) : room.log.slice(-20);
   return (
@@ -1198,10 +1225,9 @@ function App() {
                     aria-label={`View ${p.name}'s portfolio`}
                     aria-describedby={`player-status-${i}`}
                     className={`player-card ${takingTurn ? "turn" : ""} ${p.bankrupt ? "eliminated" : ""}`}
-                    style={{ "--player-color": p.color || PLAYER_COLORS[i % PLAYER_COLORS.length] } as React.CSSProperties}
+                    style={{ "--player-color": displayPlayerColor(p.color, i) } as React.CSSProperties}
                   >
                     <span className="player-token">
-                      {p.token}
                       <span className="player-number">{i + 1}</span>
                     </span>
                     <span className="player-info">
@@ -1243,6 +1269,13 @@ function App() {
               </>
             )}
             <a href="#table-activity">Activity</a>
+            <button type="button" aria-pressed={sound} onClick={() => {
+              if (!sound) {
+                setTableSound(true);
+                unlockTableSound();
+              }
+              setSound(!sound);
+            }}>{sound ? "Sound on" : "Sound off"}</button>
           </nav>
           <div className="table-invite">
             <button type="button" className="subtle-button" onClick={copyInvite}>
@@ -1270,7 +1303,7 @@ function App() {
             aria-label="Game board. Scroll to explore when zoomed."
           >
             <div className="board-wrap" style={{ width: `${zoom * 100}%` }}>
-              <div className="board">
+              <div className={`board ${purchase ? "is-celebrating" : ""}`}>
                 <div className={`board-center ${auction ? "auction-center" : ""}`}>
                   {auction ? (
                     <AuctionPanel
@@ -1313,36 +1346,6 @@ function App() {
                       </div>
                     </>
                   )}
-                  {purchase && (
-                    <div
-                      className="purchase-celebration"
-                      key={purchase.id}
-                      role="status"
-                    >
-                      <span>✦</span>
-                      <b>{board[purchase.space ?? 0]?.name}</b>
-                      <small>
-                        Acquired by{" "}
-                        {
-                          room.players.find((p) => p.id === purchase.playerId)
-                            ?.name
-                        }
-                      </small>
-                      <div className="purchase-sparks">
-                        {Array.from({ length: 12 }, (_, i) => (
-                          <i
-                            key={i}
-                            style={
-                              {
-                                "--spark-angle": `${i * 30}deg`,
-                                "--spark-color": PLAYER_COLORS[i % 5],
-                              } as React.CSSProperties
-                            }
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
                 {board.map((space, i) => (
                   <BoardTile
@@ -1356,6 +1359,7 @@ function App() {
                     buildings={room.buildings?.[String(i)] || 0}
                     mortgaged={(room.mortgaged || []).includes(i)}
                     purchased={purchase?.space === i}
+                    landed={landing?.to === i}
                     players={room.players}
                     onSelect={() => {
                       setError("");
@@ -1363,6 +1367,21 @@ function App() {
                     }}
                   />
                 ))}
+                {moment && momentSpace !== undefined && (
+                  <div className="board-moments">
+                    <TileMoment key={moment.id} space={momentSpace} color={displayPlayerColor(momentOwner?.color)} purchase={!!purchase} />
+                  </div>
+                )}
+                {purchase && buyer && boughtSpace && (
+                  <div className={`board-purchase ${auction ? "purchase-over-auction" : ""}`} key={purchase.id} style={{"--purchase-color": displayPlayerColor(buyer.color)} as React.CSSProperties}>
+                    <span className="purchase-perimeter" aria-hidden="true" />
+                    <div className="purchase-message" role="status">
+                      <span>Property bought</span>
+                      <strong>{boughtSpace.name}</strong>
+                      <span>{buyer.name} paid {money(purchase.amount ?? boughtSpace.price ?? 0)}</span>
+                    </div>
+                  </div>
+                )}
                 <div className="pawn-layer">
                   {room.players.map((player, index) => (
                     <Pawn
@@ -1604,6 +1623,7 @@ function BoardTile({
   buildings,
   mortgaged,
   purchased,
+  landed,
 }: {
   space: Space;
   theme: ThemeId;
@@ -1616,6 +1636,7 @@ function BoardTile({
   buildings: number;
   mortgaged: boolean;
   purchased: boolean;
+  landed: boolean;
 }) {
   const corner = index % 10 === 0;
   const owner = players.find((p) => p.id === owned[String(index)]);
@@ -1626,7 +1647,7 @@ function BoardTile({
   return (
     <button
       type="button"
-      className={`tile ${corner ? "corner" : "edge"} ${property ? "property-tile" : "special-tile"} ${space.type === "go" ? `go-tile go-${theme}` : ""} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${players.some((p) => p.id === current && p.position === index) ? "active-tile" : ""}`}
+      className={`tile ${corner ? "corner" : "edge"} ${property ? "property-tile" : "special-tile"} ${space.type === "go" ? `go-tile go-${theme}` : ""} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${landed ? "landed-tile" : ""} ${players.some((p) => p.id === current && p.position === index) ? "active-tile" : ""}`}
       style={
         {
           "--tile-color": color,
@@ -1671,8 +1692,7 @@ function BoardTile({
           style={
             {
               "--owner-color":
-                owner.color ||
-                PLAYER_COLORS[players.indexOf(owner) % PLAYER_COLORS.length],
+                displayPlayerColor(owner.color, players.indexOf(owner)),
             } as React.CSSProperties
           }
         />

@@ -395,6 +395,17 @@ def start_auction(room: dict[str, Any], position: int) -> None:
     add_log(room, f"Auction started for {room['board'][position]['name']}.")
     finish_if_no_challengers(room)
 
+def record_property_sale(room: dict[str, Any], buyer: dict[str, Any], position: int, amount: int) -> None:
+    buyer_id = buyer["id"]
+    buyer["cash"] -= amount
+    room["owned"][str(position)] = buyer_id
+    buyer.setdefault("properties", []).append(position)
+    accounts.increment(room.get("_seatAccounts", {}).get(buyer_id), propertiesBought=1)
+    room["lastEvent"] = {
+        "id": str(uuid.uuid4()), "kind": "buy", "playerId": buyer_id,
+        "from": buyer["position"], "to": buyer["position"], "space": position, "amount": amount,
+    }
+
 def settle_auction(room: dict[str, Any]) -> None:
     auction = room["auction"]
     position = auction["space"]
@@ -402,10 +413,7 @@ def settle_auction(room: dict[str, Any]) -> None:
     winner_id = auction["highBidder"]
     if winner_id:
         winner = player_by_id(room, winner_id)
-        winner["cash"] -= auction["highBid"]
-        room["owned"][str(position)] = winner_id
-        winner.setdefault("properties", []).append(position)
-        accounts.increment(room.get("_seatAccounts", {}).get(winner_id), propertiesBought=1)
+        record_property_sale(room, winner, position, auction["highBid"])
         add_log(room, f"{winner['name']} wins {name} for ${auction['highBid']}.")
     else:
         add_log(room, f"No bids for {name}. The deed stays with the Bank.")
@@ -748,9 +756,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         space_id = int(text)
         price = room['board'][space_id]["price"]
         if p["cash"] < price: raise ValueError("You do not have enough cash to buy this company.")
-        p["cash"] -= price; room["owned"][str(space_id)] = p["id"]
-        p.setdefault("properties", []).append(space_id)
-        accounts.increment(room.get("_seatAccounts", {}).get(player_id), propertiesBought=1)
+        record_property_sale(room, p, space_id, price)
         room["phase"] = "end"; room["pendingSpace"] = None
         add_log(room, f"{p['name']} bought {room['board'][space_id]['name']} for ${price}.")
         return
@@ -922,7 +928,8 @@ def execute(room, player_id, packet):
         if room.get("turnDeadline"):
             room["turnDeadline"] += duration
         accounts.increment(account_for_seat(room, player_id), turnsPlayed=1)
-    room["lastEvent"] = event
+    if room.get("lastEvent") == before.get("lastEvent"):
+        room["lastEvent"] = event
     if action == "start" or old_turn != room.get("turn") or before.get("currentPlayerId") != room.get("currentPlayerId"):
         reset_deadline(room)
     if room["phase"] == "debt" or room["status"] == "finished":

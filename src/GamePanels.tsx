@@ -164,7 +164,7 @@ export function Portfolio({
     indices.reduce((sum, i) => sum + (room.board?.[i].price || 0), 0);
   return (
     <Modal
-      title={`${player.token} ${player.name}’s portfolio`}
+      title={`${player.name}’s portfolio`}
       onClose={onClose}
     >
       <div className="portfolio-summary">
@@ -397,7 +397,7 @@ export function TradeBuilder({
               setTakeCash("0");
             }}>
               {room.players.filter((p) => p.id !== selfId && !p.bankrupt).map((p) => (
-                <option key={p.id} value={p.id}>{p.token} {p.name}</option>
+                <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
           </label>
@@ -497,7 +497,7 @@ export function DeedCard({
           </div>
           <div className="deed-body">
             <div className="deed-owner">
-              <div><span>Owner</span><strong>{owner ? `${owner.token} ${owner.name}` : "Bank · Unowned"}</strong></div>
+              <div><span>Owner</span><strong>{owner ? `${owner.name}` : "Bank · Unowned"}</strong></div>
               {owner && <span className="deed-state">{state}</span>}
             </div>
             <h3>Rent schedule</h3>
@@ -564,7 +564,7 @@ export function AuctionPanel({ auction, space, players, player, connected, now, 
       <div className="auction-current" aria-live="polite">
         <span>{leader ? "Highest bid" : "Opening bid"}</span>
         <strong>{cashLabel(leader ? auction.highBid : auction.openingBid)}</strong>
-        <small>{leader ? `${leader.token} ${leader.name} is leading` : "Waiting for the first bid"}</small>
+        <small>{leader ? `${leader.name} is leading` : "Waiting for the first bid"}</small>
       </div>
       {!player?.quit && <form className="auction-bidding" onSubmit={(event) => {
         event.preventDefault();

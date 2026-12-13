@@ -7,17 +7,21 @@ export type GameEvent = {
   dice?: number[];
   teleport?: boolean;
   space?: number;
+  amount?: number;
   path?: number[];
   startedAt?: number;
   revealAt?: number;
 };
-export const PLAYER_COLORS = [
-  "#db4771",
-  "#357ce0",
-  "#e5a524",
-  "#8653ca",
-  "#159d82",
-];
+const seatColors = new Map([
+  ["#db4771", "#ff4f8b"], ["#357ce0", "#33bcff"], ["#e5a524", "#ffbf47"], ["#8653ca", "#9f7aff"],
+  ["#159d82", "#31dcab"], ["#ed793e", "#ff754d"], ["#29bed0", "#d7f149"], ["#8794a7", "#a9b4c7"],
+]);
+const fallbackColors = [...seatColors.values()];
+
+export function displayPlayerColor(color?: string, index = 0) {
+  return color ? seatColors.get(color) || color : fallbackColors[index % fallbackColors.length];
+}
+
 export const ROLL_MS = 1100;
 export const STEP_MS = 320;
 

@@ -1,0 +1,271 @@
+/* Color study for the home, lobby and table. */
+html[data-theme] {
+  --page: #f5f5f6;
+  --surface: #fff;
+  --surface-alt: #f1f1f3;
+  --ink: #141417;
+  --muted: #52525a;
+  --line: #dadade;
+  --accent: #4333a3;
+  --hero-accent: #5037b7;
+  --control: #18181b;
+  --control-ink: #fff;
+  --board-grid: #c9c9cf;
+  --tile-base: #fff;
+  --board-center: #f0f0f3;
+  --token-outline: #fff;
+  --spill-alpha: 41%;
+  --halo: 61%;
+  --overlay: #17171b85;
+  background: var(--page);
+  color: var(--ink);
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --page: #09090a;
+  --surface: #131315;
+  --surface-alt: #1d1d20;
+  --ink: #f7f7f8;
+  --muted: #a6a6ad;
+  --line: #323237;
+  --accent: #c1aeff;
+  --hero-accent: #c1aeff;
+  --control: #f6f6f7;
+  --control-ink: #141417;
+  --board-grid: #38383d;
+  --tile-base: #151517;
+  --board-center: #101012;
+  --token-outline: #fafafe;
+  --spill-alpha: 55%;
+  --halo: 72%;
+  --overlay: #000b;
+  color-scheme: dark;
+}
+html[data-theme] :is(.landing-shell, .lobby-shell, .game-shell, .invite-screen) {
+  background: var(--page);
+  color: var(--ink);
+}
+html[data-theme] :is(.topbar, .how-strip, footer, .action-heading, .lobby-footer) {
+  border-color: var(--line);
+}
+html[data-theme] :is(.brand, .hero-copy h1, .lobby-heading h1, .empty-action h2, .price-line b, .how-strip b, .seat-name, .company-icon) {
+  color: var(--ink);
+}
+html[data-theme] :is(.hero-copy h1 em, .lobby-heading h1 em, .eyebrow span, .center-title span) {
+  color: var(--hero-accent);
+}
+html[data-theme] :is(.brand-lite, .hero-lede, .online-dot, .feature-line, .home-card label, .join-divider,
+  .how-strip small, .art-caption, .lobby-heading p, .panel-heading small, .seat-state, .invite-nudge,
+  .lobby-footer > span, .theme-picker-heading span, .action-copy, .empty-action p, .subtle-button) {
+  color: var(--muted);
+}
+html[data-theme] :is(.home-card, .lobby-panel, .seat, .seat.occupied, .action-panel,
+  .turn-card, .live-table-feed, .theme-option, .room-pill, .price-line) {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme] :is(.home-card input, .join-button, .room-pill button, .inline-field button, .apply-settings,
+  .jail-actions button, .trade-response button, .subtle-button) {
+  background: var(--surface-alt);
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme] :is(.primary-button, .start-button, .brand-mark) {
+  background: var(--control);
+  color: var(--control-ink);
+  border-color: var(--control);
+  box-shadow: none;
+}
+html[data-theme] :is(.primary-button, .start-button):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--control) 88%, var(--accent));
+}
+html[data-theme] :is(.accent, .art-caption strong) { color: var(--ink); }
+html[data-theme] :is(.seat.you, .chosen-theme) {
+  background: color-mix(in srgb, var(--hero-accent) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--hero-accent) 58%, var(--line));
+  box-shadow: none;
+}
+html[data-theme] :is(.step-number, .host-tag, .turn-status) {
+  background: var(--surface-alt);
+  color: var(--accent);
+}
+html[data-theme] :is(.seat-name span, .theme-check, .text-button) { color: var(--accent); }
+html[data-theme] :is(.token-pick, .lobby-customization, .lobby-settings, .theme-picker) { border-color: var(--line); }
+.orbit { border-color: var(--line); }
+html[data-theme] .hero-art {
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--hero-accent) 11%, transparent), transparent 67%);
+}
+html[data-theme] .hero-token {
+  display: grid;
+  place-items: center;
+  width: clamp(65px, 9vw, 118px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 24%, #c9ecff, #33bcff 38%, #3871e1 80%);
+  border: 2px solid #eafaff;
+  color: #123149;
+  font: 700 clamp(26px, 4vw, 54px) "Space Grotesk", sans-serif;
+  box-shadow: 0 0 32px #33bcff73, 0 12px 45px #1865d752;
+  transform: none;
+  filter: none;
+}
+html[data-theme] .floating-card {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme] .floating-card small { color: var(--muted); }
+html[data-theme] .card-yellow {
+  background: color-mix(in srgb, #ffbf47 14%, var(--surface));
+  border-top: 4px solid #ffbf47;
+}
+html[data-theme] .card-yellow b { color: var(--ink); }
+html[data-theme] .card-pink { border-top-color: #ff4f8b; }
+html[data-theme] .card-blue { border-top-color: #9f7aff; }
+html[data-theme] .dice { color: var(--ink); text-shadow: none; }
+html[data-theme] .sunburst { color: var(--hero-accent); filter: none; }
+html[data-theme] .seat.occupied .seat-token {
+  color: #17171b;
+  font: 750 15px "Space Grotesk", sans-serif;
+  border: 1px solid #fffd;
+  box-shadow: 0 0 13px color-mix(in srgb, var(--seat-color, #33bcff) 68%, transparent);
+}
+.color-picker button {
+  color: #151515;
+  outline-offset: 3px;
+}
+html[data-theme] .board {
+  background: var(--board-grid);
+  box-shadow: 0 16px 48px #0002;
+}
+html[data-theme] .tile:not(.go-tile) {
+  background: var(--tile-base);
+  color: var(--ink);
+}
+html[data-theme] .tile.property-tile {
+  background: color-mix(in srgb, var(--tile-color) 9%, var(--tile-base));
+}
+html[data-theme] :is(.tile-name, .tile-mark, .special-name) { color: var(--ink); }
+html[data-theme] :is(.tile-content small, .center-dice > span) { color: var(--muted); }
+html[data-theme] .board-center {
+  border-color: transparent;
+  background: radial-gradient(ellipse at center, var(--surface) 8%, var(--board-center) 82%);
+}
+html[data-theme] .center-title { color: var(--ink); }
+html[data-theme] .tile.active-tile:not(.go-tile) { box-shadow: inset 0 0 0 2px var(--accent); }
+.tile:where(:has(.ownership-strip)) {
+  overflow: visible;
+  z-index: 1;
+}
+.ownership-strip {
+  --light-reach: clamp(22px, 5.8cqw, 46px);
+  --light-spread: clamp(7px, 1.8cqw, 14px);
+  --light-feather: clamp(13px, 3.7cqw, 30px);
+  --light-blur: clamp(3px, .85cqw, 7px);
+  --light-tint: color-mix(in srgb, var(--owner-color) var(--spill-alpha), transparent);
+  background: linear-gradient(var(--light-away), var(--owner-color), color-mix(in srgb, var(--owner-color) 75%, white));
+  box-shadow: 0 0 5px var(--light-tint);
+}
+.ownership-strip::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    var(--light-away),
+    var(--light-tint),
+    color-mix(in srgb, var(--light-tint) 72%, transparent) 16%,
+    color-mix(in srgb, var(--light-tint) 31%, transparent) 42%,
+    color-mix(in srgb, var(--light-tint) 9%, transparent) 70%,
+    transparent
+  );
+  mask-image: linear-gradient(var(--light-across), transparent, black var(--light-feather), black calc(100% - var(--light-feather)), transparent);
+  filter: blur(var(--light-blur));
+}
+[data-edge="top"] .ownership-strip {
+  --light-away: to bottom;
+  --light-across: to right;
+}
+[data-edge="bottom"] .ownership-strip {
+  --light-away: to top;
+  --light-across: to right;
+}
+[data-edge="left"] .ownership-strip {
+  --light-away: to right;
+  --light-across: to bottom;
+}
+[data-edge="right"] .ownership-strip {
+  --light-away: to left;
+  --light-across: to bottom;
+}
+[data-edge="top"] .ownership-strip::after {
+  inset: calc(100% - 2px) calc(-1 * var(--light-spread)) auto;
+  height: var(--light-reach);
+}
+[data-edge="bottom"] .ownership-strip::after {
+  inset: auto calc(-1 * var(--light-spread)) calc(100% - 2px);
+  height: var(--light-reach);
+}
+[data-edge="left"] .ownership-strip::after {
+  inset: calc(-1 * var(--light-spread)) auto calc(-1 * var(--light-spread)) calc(100% - 2px);
+  width: var(--light-reach);
+}
+[data-edge="right"] .ownership-strip::after {
+  inset: calc(-1 * var(--light-spread)) calc(100% - 2px) calc(-1 * var(--light-spread)) auto;
+  width: var(--light-reach);
+}
+.board-pawn {
+  --dot-size: clamp(14px, 2.7cqw, 25px);
+  width: var(--dot-size);
+  height: var(--dot-size);
+  filter: none;
+}
+.token-dot,
+.player-cards .player-token {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--token-outline);
+  color: #15151c;
+  background: radial-gradient(circle at 36% 25%, color-mix(in srgb, white 52%, var(--pawn-color)), var(--pawn-color) 64%);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--pawn-color) var(--halo), transparent);
+  font: 750 clamp(8px, 1.15cqw, 12px)/1 "DM Mono", monospace;
+}
+.player-cards .player-token {
+  --pawn-color: var(--player-color);
+}
+.player-cards .player-number {
+  position: static;
+  width: auto;
+  height: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 800 12px "DM Mono", monospace;
+}
+.current-pawn::before {
+  inset: -3px;
+  width: auto;
+  height: auto;
+  box-shadow: 0 0 0 2px var(--pawn-color);
+}
+.current-pawn .token-dot {
+  outline: 2px solid var(--pawn-color);
+  outline-offset: 2px;
+  box-shadow: 0 0 15px var(--pawn-color);
+}
+.moving-pawn .token-dot {
+  box-shadow: 0 0 17px var(--pawn-color), 0 0 28px color-mix(in srgb, var(--pawn-color) 45%, transparent);
+}
+@media (max-width: 620px) {
+  .board-pawn { --offset-scale: .65; }
+  .board-pawn {
+    transform: translate(calc(-50% + var(--offset-x) * var(--offset-scale)), calc(-50% + var(--offset-y) * var(--offset-scale)));
+  }
+}
+
+@keyframes cash-flash {
+  from { color: var(--accent); transform: scale(1.07); }
+  to { color: var(--ink); transform: none; }
+}

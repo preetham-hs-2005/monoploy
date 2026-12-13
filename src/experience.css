@@ -759,14 +759,6 @@ html[data-theme="dark"] .price-line,
 html[data-theme="dark"] .action-heading {
   border-color: var(--line);
 }
-html[data-theme="dark"] .purchase-celebration {
-  background: #3a3421;
-  border-color: #ae904c;
-  color: #f6e7b9;
-}
-html[data-theme="dark"] .purchase-celebration small {
-  color: #cdbd8f;
-}
 html[data-theme="dark"] .winner-banner {
   background: #353222;
   border-color: #8c7c3f;
