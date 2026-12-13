@@ -207,7 +207,6 @@
 }
 
 .draw-card-layer {
-  --deck-color: #ecaa36;
   position: fixed;
   z-index: 120;
   inset: 0;
@@ -216,9 +215,6 @@
   padding: clamp(8px, 3vmin, 20px);
   box-sizing: border-box;
   overflow: auto;
-}
-.draw-card-layer[data-deck="chest"] {
-  --deck-color: #41bae7;
 }
 .draw-card-backdrop {
   position: absolute;
@@ -247,16 +243,6 @@
   box-shadow: 0 17px 50px #0006, 0 0 20px color-mix(in srgb, var(--deck-color) 36%, transparent);
   text-align: center;
   will-change: transform, opacity;
-}
-.draw-card-mark {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 9px;
-  color: #141417;
-  background: var(--deck-color);
-  font: 700 24px/1 "Space Grotesk", sans-serif;
 }
 .draw-card h2 {
   margin: 0;

@@ -1,0 +1,332 @@
+/* Each board carries its own materials and colors through its frame, spaces and cards. */
+[data-board="companies"] {
+  --world-accent: #b28449;
+  --world-secondary: #6867a3;
+  --world-motif: repeating-linear-gradient(135deg, transparent 0 10px, var(--world-line) 10px 11px);
+  --frame-motif: linear-gradient(90deg, transparent, var(--frame-keyline), transparent) top center / 62% 1px no-repeat,
+    linear-gradient(90deg, transparent, var(--frame-keyline), transparent) bottom center / 62% 1px no-repeat;
+  --chance-color: #ac73d3;
+  --chest-color: #cd9a54;
+  --parking-color: #4ea598;
+}
+[data-board="f1"] {
+  --world-accent: #ef5b63;
+  --world-secondary: #79899e;
+  --world-motif: repeating-linear-gradient(115deg, transparent 0 24px, var(--world-line) 24px 26px, transparent 26px 32px, var(--world-line) 32px 33px);
+  --frame-motif: repeating-conic-gradient(var(--frame-keyline) 0 25%, transparent 0 50%) top center / 5px 4px repeat-x,
+    repeating-conic-gradient(var(--frame-keyline) 0 25%, transparent 0 50%) bottom center / 5px 4px repeat-x;
+  --chance-color: #e67b4d;
+  --chest-color: #4dabc6;
+  --parking-color: #56ac87;
+}
+[data-board="places"] {
+  --world-accent: #479f8b;
+  --world-secondary: #ad8e5c;
+  --world-motif: linear-gradient(90deg, var(--world-line) 1px, transparent 1px) 50% 50% / 27px 27px,
+    linear-gradient(var(--world-line) 1px, transparent 1px) 50% 50% / 27px 27px;
+  --frame-motif: repeating-linear-gradient(90deg, var(--frame-keyline) 0 1px, transparent 1px 8px) top center / 66% 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--frame-keyline) 0 1px, transparent 1px 8px) bottom center / 66% 2px no-repeat;
+  --chance-color: #518cc0;
+  --chest-color: #c39455;
+  --parking-color: #61a584;
+}
+html[data-theme] .board[data-board] {
+  --frame-keyline: color-mix(in srgb, var(--world-accent) 66%, var(--board-grid));
+  --world-line: color-mix(in srgb, var(--world-accent) 19%, transparent);
+  --world-surface: color-mix(in srgb, var(--world-accent) 6%, var(--board-center));
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--world-accent) 27%, var(--board-grid)),
+    var(--board-grid) 46%, color-mix(in srgb, var(--world-secondary) 24%, var(--board-grid)));
+  box-shadow: 0 16px 48px #0002, 0 0 0 1px var(--frame-keyline);
+}
+html[data-theme="dark"] .board[data-board] {
+  --world-line: color-mix(in srgb, var(--world-accent) 23%, transparent);
+}
+.board[data-board]::before {
+  content: "";
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  border: 1px solid var(--frame-keyline);
+  border-radius: inherit;
+  background: var(--frame-motif);
+  pointer-events: none;
+}
+html[data-theme] .board[data-board] .board-center:not(.auction-center) {
+  isolation: isolate;
+  border-color: color-mix(in srgb, var(--frame-keyline) 55%, transparent);
+  background: radial-gradient(ellipse at 50% 46%, var(--surface) 18%, var(--world-surface) 81%);
+}
+.board[data-board] .board-center:not(.auction-center)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--world-motif);
+  mask-image: radial-gradient(ellipse at 50% 50%, transparent 32%, black 95%);
+}
+html[data-theme] .board[data-board] .center-title span {
+  color: color-mix(in srgb, var(--world-accent) 64%, var(--ink));
+}
+.board[data-board="companies"] .go-tile {
+  --go-base: #342b42;
+  --go-accent: #efc988;
+}
+.board[data-board="f1"] .go-tile {
+  --go-base: #492330;
+  --go-accent: #ff9a91;
+}
+.board[data-board="places"] .go-tile {
+  --go-base: #134743;
+  --go-accent: #a4eed9;
+}
+
+[data-space-kind] {
+  --space-accent: var(--world-secondary);
+  --space-ink: color-mix(in srgb, var(--space-accent) 61%, var(--ink));
+  --space-mark-background: color-mix(in srgb, var(--space-accent) 16%, var(--surface));
+  --world-line: color-mix(in srgb, var(--space-accent) 12%, transparent);
+}
+[data-space-kind="chance"] { --space-accent: var(--chance-color); }
+[data-space-kind="chest"] { --space-accent: var(--chest-color); }
+[data-space-kind="parking"] { --space-accent: var(--parking-color); }
+[data-space-kind="jail"] { --space-accent: #ad7453; }
+[data-space-kind="go-to-jail"] { --space-accent: #cd6265; }
+[data-space-kind="income-tax"] { --space-accent: #8799b2; }
+[data-space-kind="luxury-tax"] { --space-accent: #c79159; }
+[data-space-kind="water"] { --space-accent: #449bbb; }
+
+html[data-theme] .tile.special-tile[data-space-kind] {
+  background:
+    radial-gradient(ellipse at 50% 5%, color-mix(in srgb, var(--space-accent) 22%, transparent), transparent 100%),
+    var(--world-motif),
+    color-mix(in srgb, var(--space-accent) 6%, var(--tile-base));
+}
+html[data-theme="dark"] .tile.special-tile[data-space-kind] {
+  background:
+    radial-gradient(ellipse at 50% 5%, color-mix(in srgb, var(--space-accent) 36%, transparent), transparent 100%),
+    var(--world-motif),
+    color-mix(in srgb, var(--space-accent) 8%, var(--tile-base));
+}
+.tile[data-space-kind] .tile-content {
+  gap: clamp(1px, .42cqw, 4px);
+}
+.tile.special-tile[data-space-kind] .tile-content {
+  padding: 2px 1px;
+}
+.tile[data-space-kind] .special-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font-weight: 750;
+}
+.tile[data-space-kind] .special-space-cost {
+  color: var(--space-ink);
+}
+.tile[data-space-kind].corner .board-symbol {
+  --symbol-size: clamp(13px, 4cqw, 36px);
+}
+.tile.property-tile[data-space-kind] .board-symbol {
+  --symbol-size: clamp(8px, 2.4cqw, 21px);
+  min-height: 6px;
+}
+@container (max-width: 380px) {
+  .tile.special-tile[data-space-kind] .special-name {
+    font-size: clamp(6px, 1.66cqw, 8px);
+    line-height: 1.08;
+  }
+  .tile[data-space-kind="income-tax"] .board-symbol,
+  .tile[data-space-kind="luxury-tax"] .board-symbol {
+    --symbol-size: clamp(8px, 2.65cqw, 13px);
+  }
+}
+@container (max-width: 350px) {
+  .tile.property-tile[data-space-kind]:is([data-edge="left"], [data-edge="right"]) {
+    .tile-content {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+      grid-template-areas:
+        "icon price status"
+        "name name name";
+      justify-content: center;
+      align-content: center;
+      justify-items: center;
+      column-gap: 2px;
+    }
+    .board-symbol { grid-area: icon; }
+    .tile-meta { grid-area: price; }
+    .tile-mortgage { grid-area: status; }
+    .tile-name { grid-area: name; }
+  }
+}
+
+/* A small set of original pictograms with a per-board stamp, sign, or pit-panel treatment. */
+.board-symbol {
+  --symbol-size: clamp(10px, 3.35cqw, 28px);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--symbol-size);
+  height: var(--symbol-size);
+  color: var(--space-ink);
+  background: var(--space-mark-background);
+  border: 1px solid color-mix(in srgb, currentColor 36%, transparent);
+  border-radius: 24%;
+  flex: 0 1 auto;
+  line-height: 1;
+}
+[data-board="f1"] .board-symbol {
+  border-radius: 18% 0 18% 0;
+}
+[data-board="places"] .board-symbol {
+  border-radius: 50%;
+}
+.board-symbol-shape {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 62%;
+  height: 62%;
+  font: 800 calc(var(--symbol-size) * .64)/1 "Space Grotesk", sans-serif;
+}
+.board-symbol-shape::before,
+.board-symbol-shape::after {
+  position: absolute;
+  pointer-events: none;
+}
+.board-symbol[data-symbol="chest"] .board-symbol-shape {
+  height: 46%;
+  width: 68%;
+  border: max(1px, calc(var(--symbol-size) * .075)) solid currentColor;
+  border-radius: 24% 24% 9% 9%;
+  background: linear-gradient(currentColor, currentColor) center 42% / 100% max(1px, calc(var(--symbol-size) * .07)) no-repeat;
+}
+.board-symbol[data-symbol="chest"] .board-symbol-shape::after {
+  content: "";
+  left: 50%;
+  top: 38%;
+  width: 18%;
+  height: 42%;
+  transform: translateX(-50%);
+  background: currentColor;
+  border-radius: 2px;
+}
+.board-symbol[data-symbol="jail"] .board-symbol-shape {
+  width: 66%;
+  border-top: max(1px, calc(var(--symbol-size) * .078)) solid currentColor;
+  border-bottom: max(1px, calc(var(--symbol-size) * .078)) solid currentColor;
+  background: repeating-linear-gradient(90deg, transparent 0 15%, currentColor 15% 26%, transparent 26% 34%);
+}
+.board-symbol[data-symbol="income-tax"] .board-symbol-shape {
+  height: 70%;
+  width: 51%;
+  border: max(1px, calc(var(--symbol-size) * .067)) solid currentColor;
+  border-top-width: max(2px, calc(var(--symbol-size) * .13));
+  border-radius: 10%;
+}
+.board-symbol[data-symbol="income-tax"] .board-symbol-shape::after {
+  content: "";
+  width: 62%;
+  height: 64%;
+  background: repeating-linear-gradient(transparent 0 22%, currentColor 22% 36%);
+}
+.board-symbol[data-symbol="luxury-tax"] .board-symbol-shape {
+  width: 69%;
+  height: 62%;
+  background: currentColor;
+  clip-path: polygon(0 33%, 23% 6%, 77% 6%, 100% 33%, 50% 97%);
+}
+.board-symbol[data-symbol="luxury-tax"] .board-symbol-shape::after {
+  content: "";
+  inset: 0;
+  background: var(--space-mark-background);
+  clip-path: polygon(13% 37%, 29% 18%, 71% 18%, 87% 37%, 50% 80%);
+}
+.board-symbol[data-symbol="support-car"] .board-symbol-shape,
+.board-symbol[data-symbol="train"] .board-symbol-shape,
+.board-symbol[data-symbol="simulator"] .board-symbol-shape {
+  width: 65%;
+  height: 48%;
+  border: max(1px, calc(var(--symbol-size) * .075)) solid currentColor;
+  border-radius: 24%;
+}
+.board-symbol:is([data-symbol="support-car"], [data-symbol="train"]) .board-symbol-shape::before,
+.board-symbol:is([data-symbol="support-car"], [data-symbol="train"]) .board-symbol-shape::after {
+  content: "";
+  bottom: -31%;
+  width: 27%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: currentColor;
+  left: 7%;
+}
+.board-symbol:is([data-symbol="support-car"], [data-symbol="train"]) .board-symbol-shape::after {
+  right: 7%;
+  left: auto;
+}
+.board-symbol[data-symbol="train"] .board-symbol-shape {
+  border-radius: 24% 24% 8% 8%;
+  background: linear-gradient(currentColor, currentColor) center 45% / 90% 1px no-repeat;
+}
+.board-symbol[data-symbol="cargo-plane"] .board-symbol-shape {
+  background: currentColor;
+  clip-path: polygon(50% 1%, 58% 9%, 58% 39%, 95% 65%, 95% 74%, 58% 63%, 58% 84%, 74% 94%, 74% 100%, 50% 94%, 26% 100%, 26% 94%, 42% 84%, 42% 63%, 5% 74%, 5% 65%, 42% 39%, 42% 9%);
+}
+.board-symbol[data-symbol="wind-tunnel"] .board-symbol-shape {
+  height: 51%;
+  border: 1px solid currentColor;
+  border-left: 0;
+  border-radius: 0 50% 50% 0;
+  background: repeating-linear-gradient(transparent 0 23%, currentColor 23% 32%, transparent 32% 48%);
+}
+.board-symbol[data-symbol="simulator"] .board-symbol-shape::after {
+  content: "";
+  bottom: -44%;
+  height: 1px;
+  width: 50%;
+  background: currentColor;
+}
+.board-symbol[data-symbol="power"] .board-symbol-shape {
+  background: currentColor;
+  clip-path: polygon(58% 0, 19% 56%, 42% 56%, 32% 100%, 83% 37%, 57% 37%, 68% 0);
+}
+.board-symbol[data-symbol="water"] .board-symbol-shape {
+  width: 40%;
+  height: 40%;
+  border: max(1px, calc(var(--symbol-size) * .07)) solid currentColor;
+  border-radius: 2% 58% 60% 58%;
+  transform: translateY(9%) rotate(45deg);
+}
+
+/* The card face and inspection panel repeat the icon and color of the source space. */
+.draw-card-layer[data-space-kind] {
+  --deck-color: var(--space-accent);
+}
+.draw-card-layer .draw-card,
+.space-preview {
+  background: var(--world-motif), radial-gradient(ellipse at 50% 0%,
+    color-mix(in srgb, var(--space-accent) 28%, var(--surface)), var(--surface) 78%);
+}
+.draw-card-layer .draw-card {
+  border-top-width: 4px;
+}
+.draw-card-layer .board-symbol,
+.space-preview .board-symbol {
+  --symbol-size: 48px;
+}
+.space-preview {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 19px;
+  border: 1px solid color-mix(in srgb, var(--space-accent) 35%, var(--line));
+  border-radius: 8px;
+  text-align: center;
+}
+.space-preview p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+}

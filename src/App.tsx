@@ -16,6 +16,8 @@ import {
 import { GameLog } from "./GameLog";
 import { DrawnCard } from "./DrawnCard";
 import { CircuitOutline } from "./CircuitOutline";
+import { BoardSymbol } from "./BoardSymbol";
+import { boardSymbolFor } from "./boardSymbols";
 import { LANDMARKS, landmarkPhotoUrl } from "./landmarks";
 import "./experience.css";
 import "./App.css";
@@ -23,6 +25,7 @@ import "./board.css";
 import "./tableTheme.css";
 import "./tableMotion.css";
 import "./placeArt.css";
+import "./boardWorlds.css";
 import { Dice, Pawn, TileMoment } from "./gameMotion";
 import { playTableSound, setTableSound, unlockTableSound } from "./tableSounds";
 import {
@@ -1250,7 +1253,7 @@ function App() {
         </svg>
       )}
       {overlays}
-      {drawnCard && <DrawnCard key={drawnCard.id} card={drawnCard}
+      {drawnCard && <DrawnCard key={drawnCard.id} card={drawnCard} theme={theme.id}
         playerName={room.players.find((p) => p.id === drawnCard.playerId)?.name || "the current player"}
         canContinue={drawnCard.playerId === playerId} connected={connected}
         onContinue={() => send("continue_card", { cardId: drawnCard.id })} />}
@@ -1680,6 +1683,8 @@ function BoardTile({
   const logo = theme === "companies" && property ? COMPANY_LOGOS[space.name] : undefined;
   const circuit = theme === "f1" && space.type === "company";
   const landmark = theme === "places" && space.type === "company" ? LANDMARKS[space.name] : undefined;
+  const symbol = boardSymbolFor(space, theme);
+  const tax = space.type === "tax" ? space.amount ?? (space.name === "Luxury Tax" ? 100 : 200) : null;
   const mark = space.icon || "✦";
   const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
   const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
@@ -1696,13 +1701,14 @@ function BoardTile({
       }
       data-edge={side}
       data-space={index}
+      data-space-kind={symbol}
       data-development={buildings > 0 ? buildings : undefined}
       data-company-logo={logo ? logo[0] : undefined}
       data-circuit={circuit || undefined}
       data-landmark={landmark ? true : undefined}
       onClick={onSelect}
       title={[space.name, landmark?.landmark, owner?.name].filter(Boolean).join(" · ")}
-      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
+      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
       {landmark && (
@@ -1739,7 +1745,8 @@ function BoardTile({
             </svg>
           )}
           {circuit && <CircuitOutline name={space.name} />}
-          {!property && <span className="special-icon" aria-hidden="true">{mark}</span>}
+          {symbol && <BoardSymbol kind={symbol} />}
+          {!property && !symbol && <span className="special-icon" aria-hidden="true">{mark}</span>}
           <b className={property ? "tile-name" : "special-name"}>
             {shortLabel ? (
               <>
@@ -1750,10 +1757,11 @@ function BoardTile({
           </b>
           {property && (
             <div className="tile-meta">
-              {!logo && !circuit && !landmark && <span className="tile-mark" aria-hidden="true">{mark}</span>}
+              {!logo && !circuit && !landmark && !symbol && <span className="tile-mark" aria-hidden="true">{mark}</span>}
               {space.price != null && <small>{money(space.price)}</small>}
             </div>
           )}
+          {tax !== null && <small className="special-space-cost">{money(tax)}</small>}
           {mortgaged && <span className="tile-mortgage">MTG</span>}
         </div>
       )}

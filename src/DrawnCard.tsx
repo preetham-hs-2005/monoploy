@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { BoardCard } from "./types";
+import type { BoardCard, ThemeId } from "./types";
+import { BoardSymbol } from "./BoardSymbol";
 
 const revealMs = 520;
 
-export function DrawnCard({ card, playerName, canContinue, connected, onContinue }: {
+export function DrawnCard({ card, theme, playerName, canContinue, connected, onContinue }: {
   card: BoardCard;
+  theme: ThemeId;
   playerName: string;
   canContinue: boolean;
   connected: boolean;
@@ -80,7 +82,7 @@ export function DrawnCard({ card, playerName, canContinue, connected, onContinue
     if (canClick) proceed.current?.focus({ preventScroll: true });
   }, [canClick]);
   return createPortal(
-    <div ref={layer} className={`draw-card-layer ${closing ? "draw-card-closing" : ""}`} data-deck={card.deck}>
+    <div ref={layer} className={`draw-card-layer ${closing ? "draw-card-closing" : ""}`} data-board={theme} data-space-kind={card.deck}>
       <div className="draw-card-backdrop" aria-hidden="true" />
       <div className="draw-card" ref={face} role="dialog" aria-modal="true" aria-labelledby="draw-card-title"
         aria-describedby="draw-card-description draw-card-instruction" tabIndex={-1}
@@ -90,7 +92,7 @@ export function DrawnCard({ card, playerName, canContinue, connected, onContinue
             (canClick ? proceed.current : face.current)?.focus();
           }
         }}>
-        <span className="draw-card-mark" aria-hidden="true">{card.deck === "chance" ? "?" : "▣"}</span>
+        <BoardSymbol kind={card.deck} />
         <h2 id="draw-card-title">{title}</h2>
         <p id="draw-card-description">{card.description}</p>
         <span id="draw-card-instruction">
