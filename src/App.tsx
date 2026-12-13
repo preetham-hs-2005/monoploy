@@ -1651,6 +1651,7 @@ function BoardTile({
   const { row, col } = gridPosition(index);
   const side = corner ? undefined : row === 1 ? "top" : row === 11 ? "bottom" : col === 1 ? "left" : "right";
   const property = ["company", "railroad", "utility"].includes(space.type);
+  const mark = (theme === "companies" && COMPANY_MARKS[space.name]) || space.icon || "✦";
   const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
   const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
   return (
@@ -1668,7 +1669,7 @@ function BoardTile({
       data-space={index}
       onClick={onSelect}
       title={owner ? `${space.name} · ${owner.name}` : space.name}
-      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}${mortgaged ? ", mortgaged" : ""}`}
+      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
       {space.type === "company" && (
@@ -1682,9 +1683,7 @@ function BoardTile({
         </div>
       ) : (
         <div className="tile-content">
-          <span className={property ? "tile-mark" : "special-icon"}>
-            {(theme === "companies" && COMPANY_MARKS[space.name]) || space.icon || "✦"}
-          </span>
+          {!property && <span className="special-icon" aria-hidden="true">{mark}</span>}
           <b className={property ? "tile-name" : "special-name"}>
             {shortLabel ? (
               <>
@@ -1693,15 +1692,18 @@ function BoardTile({
               </>
             ) : tileLabel}
           </b>
-          <div className="tile-meta">
-            {space.price && <small>${space.price}</small>}
-            {buildings > 0 && (
-              <span className="tile-buildings">
-                {buildings === 5 ? "▥ HOTEL" : "⌂".repeat(buildings)}
-              </span>
-            )}
-            {mortgaged && <span className="tile-mortgage">{theme === "f1" ? "MTG" : "MORTGAGED"}</span>}
-          </div>
+          {property && (
+            <div className="tile-meta">
+              <span className="tile-mark" aria-hidden="true">{mark}</span>
+              {space.price != null && <small>{money(space.price)}</small>}
+            </div>
+          )}
+          {buildings > 0 && (
+            <span className="tile-buildings" aria-hidden="true">
+              {buildings === 5 ? "▥ HOTEL" : "⌂".repeat(buildings)}
+            </span>
+          )}
+          {mortgaged && <span className="tile-mortgage">MTG</span>}
         </div>
       )}
       {owner && (
