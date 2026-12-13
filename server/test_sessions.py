@@ -48,11 +48,14 @@ class SessionFeatures(unittest.TestCase):
         self.assertNotIn('Starbucks',' '.join(public['log']))
         self.assertIsNone(public['pendingSpace'])
         self.assertEqual(public['lastEvent']['path'],[1,2,3])
+        self.assertGreaterEqual(public['lastEvent']['movementAt'] - public['lastEvent']['startedAt'], 2)
         with self.assertRaises(ValueError):game.execute(self.room,'host',{'action':'buy'})
         self.room['_revealAt']=time.time()-1
         self.assertEqual(game.public_room(self.room,'host')['phase'],'buy')
         game.execute(self.room,'host',{'action':'buy'})
         self.assertEqual(self.room['owned']['3'],'host')
+        self.assertEqual((self.room['phase'], self.room['currentPlayerId']), ('roll', 'guest'))
+        self.assertEqual(self.room['logPlayerIds'][-2:], [{'ids': ['host']}, {'ids': ['guest']}])
         self.assertEqual((self.room['lastEvent']['kind'], self.room['lastEvent']['space'], self.room['lastEvent']['amount']), ('buy', 3, 60))
         self.assertTrue(any(call.kwargs.get('propertiesBought')==1 for call in self.stats.call_args_list))
     def test_chest_is_hidden_then_waits_to_apply_cash_until_the_card_returns(self):
@@ -73,7 +76,7 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual(self.room['players'][0]['cash'], 1500)
         self.assertTrue(game.tick_board_card(self.room, card['closingAt']))
         self.assertEqual(self.room['players'][0]['cash'], 1700)
-        self.assertEqual(self.room['phase'], 'end')
+        self.assertEqual((self.room['phase'], self.room['currentPlayerId']), ('roll', 'host'))
         with self.assertRaises(ValueError):
             game.execute(self.room, 'host', packet)
 
@@ -128,7 +131,7 @@ class SessionFeatures(unittest.TestCase):
                 self.assertEqual(room['board'][room['pendingSpace']]['name'], first_deed)
                 self.assertEqual(game.public_room(room)['board'][3]['rents'][0], 2)
                 game.execute(room, 'host', {'action': 'buy'})
-                game.execute(room, 'host', {'action': 'end_turn'})
+                self.assertEqual(room['currentPlayerId'], 'guest')
 
                 game.player_by_id(room, 'guest')['position'] = 5
                 with patch.object(game.random, 'randint', side_effect=[1, 1]), patch.object(game.random, 'choice', return_value=('Advance to NVIDIA.', 'advance:39')):
@@ -143,9 +146,10 @@ class SessionFeatures(unittest.TestCase):
                 room['_revealAt'] = time.time() - 1
 
                 game.execute(room, 'guest', {'action': 'decline'})
-                game.execute(room, 'host', {'action': 'bid', 'amount': 10})
+                game.execute(room, 'host', {'action': 'bid', 'amount': room['board'][39]['price']})
                 game.execute(room, 'guest', {'action': 'pass_bid'})
-                self.assertIn(f'wins {destination}', room['lastAction'])
+                self.assertTrue(any(f'wins {destination}' in entry for entry in room['log']))
+                self.assertEqual((room['phase'], room['currentPlayerId']), ('roll', 'guest'))
                 self.assertEqual(room['owned'], {'3': 'host', '39': 'host'})
 
                 game.execute(room, 'host', {'action': 'propose_trade', 'targetId': 'guest', 'offerProperties': [39], 'requestCash': 25})
@@ -219,25 +223,25 @@ class SessionFeatures(unittest.TestCase):
     def test_auction_open_bids_rebids_and_non_turn_winner(self):
         self.start_test_auction()
         auction = self.room['auction']
-        self.assertEqual(auction['openingBid'], 10)
+        self.assertEqual(auction['openingBid'], 60)
         self.assertIsNone(self.room['turnDeadline'])
         with self.assertRaisesRegex(ValueError, 'Bid at least'):
-            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 9})
+            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 59})
         old_deadline = auction['deadline']
         with patch.object(game.time, 'time', return_value=old_deadline - 1):
-            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 10})
+            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 60})
         self.assertGreater(auction['deadline'], old_deadline)
-        game.execute(self.room, 'host', {'action': 'bid', 'amount': 11})
-        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 12})
+        game.execute(self.room, 'host', {'action': 'bid', 'amount': 61})
+        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 62})
         self.assertEqual(self.room['currentPlayerId'], 'host')
         self.assertEqual(self.room['players'][1]['cash'], 1500)
         game.execute(self.room, 'host', {'action': 'pass_bid'})
         self.assertEqual(self.room['owned']['3'], 'guest')
-        self.assertEqual(self.room['players'][1]['cash'], 1488)
+        self.assertEqual(self.room['players'][1]['cash'], 1438)
         sale = self.room['lastEvent']
-        self.assertEqual((sale['kind'], sale['playerId'], sale['space'], sale['amount']), ('buy', 'guest', 3, 12))
-        self.assertEqual(self.room['phase'], 'end')
-        self.assertEqual(self.room['currentPlayerId'], 'host')
+        self.assertEqual((sale['kind'], sale['playerId'], sale['space'], sale['amount']), ('buy', 'guest', 3, 62))
+        self.assertEqual(self.room['phase'], 'roll')
+        self.assertEqual(self.room['currentPlayerId'], 'guest')
         self.assertIsNotNone(self.room['turnDeadline'])
 
     def test_auction_clock_settles_no_bids_even_with_unlimited_turns(self):
@@ -246,7 +250,7 @@ class SessionFeatures(unittest.TestCase):
         self.room['players'][0]['connected'] = True
         self.room['auction']['deadline'] = time.time() - 1
         with self.assertRaisesRegex(ValueError, 'closed'):
-            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 10})
+            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 60})
 
         async def run_clock():
             task = asyncio.create_task(game.room_clock())
@@ -258,8 +262,8 @@ class SessionFeatures(unittest.TestCase):
         asyncio.run(run_clock())
         self.assertIsNone(self.room['auction'])
         self.assertNotIn('3', self.room['owned'])
-        self.assertIn('stays with the Bank', self.room['lastAction'])
-        self.assertEqual(self.room['phase'], 'end')
+        self.assertTrue(any('stays with the Bank' in entry for entry in self.room['log']))
+        self.assertEqual((self.room['phase'], self.room['currentPlayerId']), ('roll', 'guest'))
 
     def add_third_player(self):
         response = self.client.post(f'/api/rooms/{self.code}/join', json={
@@ -294,8 +298,8 @@ class SessionFeatures(unittest.TestCase):
         self.assertIsNone(self.room['pendingTrade'])
         self.assertEqual(self.room['auction']['space'], 1)
         with self.assertRaises(ValueError):
-            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 10})
-        game.execute(self.room, 'third', {'action': 'bid', 'amount': 10})
+            game.execute(self.room, 'guest', {'action': 'bid', 'amount': 60})
+        game.execute(self.room, 'third', {'action': 'bid', 'amount': 60})
         game.execute(self.room, 'host', {'action': 'pass_bid'})
         self.assertEqual(self.room['auction']['space'], 6)
         game.execute(self.room, 'third', {'action': 'pass_bid'})
@@ -308,11 +312,11 @@ class SessionFeatures(unittest.TestCase):
     def test_quitting_high_bidder_restarts_auction_and_passes_the_turn(self):
         self.add_third_player()
         self.start_test_auction()
-        game.execute(self.room, 'host', {'action': 'bid', 'amount': 20})
+        game.execute(self.room, 'host', {'action': 'bid', 'amount': 70})
         game.execute(self.room, 'host', {'action': 'quit_game'})
         self.assertEqual(self.room['currentPlayerId'], 'guest')
         self.assertIsNone(self.room['auction']['highBidder'])
-        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 10})
+        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 60})
         game.execute(self.room, 'third', {'action': 'pass_bid'})
         self.assertEqual(self.room['owned'], {'3': 'guest'})
         self.assertEqual(self.room['phase'], 'roll')
@@ -336,12 +340,16 @@ class SessionFeatures(unittest.TestCase):
         game.finish_if_one_left(self.room)
         wins=[c for c in self.stats.call_args_list if c.kwargs.get('wins')]
         self.assertEqual(len(wins),1)
-    def test_expired_turn_is_advanced_by_server(self):
-        game.execute(self.room,'host',{'action':'settings','startingCash':1500,'turnSeconds':30})
-        game.execute(self.room,'host',{'action':'start'})
-        self.room['players'][0]['connected']=True
-        self.room['phase']='end'
-        self.room['turnDeadline']=time.time()-2
+    def test_resolved_landing_advances_without_a_turn_timer(self):
+        self.room['settings']['turnSeconds'] = 0
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room['players'][0]['connected'] = True
+        self.room['players'][0]['position'] = 17
+        with patch.object(game.random, 'randint', side_effect=[1, 2]):
+            game.execute(self.room, 'host', {'action': 'roll'})
+        self.assertEqual(self.room['currentPlayerId'], 'host')
+        self.assertEqual(game.public_room(self.room)['phase'], 'moving')
+        self.room['_revealAt'] = time.time() - 1
         async def run_clock():
             task=asyncio.create_task(game.room_clock())
             await asyncio.sleep(1.2)

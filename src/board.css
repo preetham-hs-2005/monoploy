@@ -3,7 +3,7 @@
   padding: 12px clamp(8px, 1.35vw, 24px) 20px;
 }
 .game-layout {
-  --board-limit: min(1120px, calc(100svh - 28px));
+  --board-limit: min(1160px, calc(100svh - 24px));
   display: grid;
   align-items: start;
   max-width: 1700px;
@@ -213,9 +213,10 @@
 }
 .game-menu {
   grid-area: actions;
+  align-self: start;
   justify-self: end;
   position: relative;
-  z-index: 20;
+  z-index: 60;
 }
 .game-menu summary {
   display: grid;
@@ -276,8 +277,8 @@
   width: 100%;
   aspect-ratio: 1 / 1;
   --tile: auto;
-  grid-template-columns: 1.6fr repeat(9, minmax(0, 1fr)) 1.6fr;
-  grid-template-rows: 1.6fr repeat(9, minmax(0, 1fr)) 1.6fr;
+  grid-template-columns: var(--end-track, 1.95fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.95fr);
+  grid-template-rows: var(--end-track, 1.95fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.95fr);
   padding: 4px;
   gap: 2px;
   border-radius: 8px;
@@ -366,11 +367,12 @@
   height: auto;
 }
 .tile-name {
-  font-size: clamp(9px, 1.6cqw, 14px);
+  font-size: clamp(8px, 1.38cqw, 13px);
   line-height: 1.13;
   font-weight: 800;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  text-wrap: balance;
   letter-spacing: -0.025em;
 }
 .tile-mark {
@@ -438,7 +440,7 @@
   );
 }
 .board-center {
-  padding: 25px;
+  padding: clamp(6px, 2cqw, 20px);
   background: radial-gradient(ellipse at center, #faf8ef, #eee9db);
   border: 1px solid #e6decc;
 }

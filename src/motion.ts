@@ -10,6 +10,7 @@ export type GameEvent = {
   amount?: number;
   path?: number[];
   startedAt?: number;
+  movementAt?: number;
   revealAt?: number;
 };
 const seatColors = new Map([
@@ -24,6 +25,14 @@ export function displayPlayerColor(color?: string, index = 0) {
 
 export const ROLL_MS = 820;
 export const STEP_MS = 320;
+export const END_TRACK = 1.95;
+
+export function movementLead(event: Pick<GameEvent, "kind" | "startedAt" | "movementAt">) {
+  if (event.kind !== "roll") return 0;
+  return event.startedAt !== undefined && event.movementAt !== undefined
+    ? (event.movementAt - event.startedAt) * 1000
+    : ROLL_MS;
+}
 
 export function gridPosition(index: number) {
   return {

@@ -24,6 +24,8 @@ import { Dice, Pawn, TileMoment } from "./gameMotion";
 import { playTableSound, setTableSound, unlockTableSound } from "./tableSounds";
 import {
   displayPlayerColor,
+  END_TRACK,
+  movementLead,
   ROLL_MS,
   STEP_MS,
   gridPosition,
@@ -206,7 +208,7 @@ function App() {
     setMotionBusy(false);
     setLanding(null);
     if (event.kind === "roll" || event.kind === "card_move") {
-      const diceLead = event.kind === "roll" ? ROLL_MS : 0;
+      const diceLead = movementLead(event);
       clearTimeout(purchaseTimer.current);
       setPurchase(null);
       const remaining = Math.max(
@@ -220,7 +222,7 @@ function App() {
       );
       const rollingRemaining = Math.max(
         0,
-        (event.startedAt || Date.now() / 1000) * 1000 + diceLead - Date.now(),
+        (event.startedAt || Date.now() / 1000) * 1000 + (event.kind === "roll" ? ROLL_MS : 0) - Date.now(),
       );
       setRolling(rollingRemaining > 0);
       setMotionBusy(remaining > 0);
@@ -629,7 +631,7 @@ function App() {
     <div className="global-controls">
       <button onClick={() => setRulesOpen(true)}>Rules</button>
       <button
-        onClick={() => setDark(!dark)}
+        onClick={() => setDark((wasDark) => !wasDark)}
         aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       >
         {dark ? "☀ Light" : "☾ Dark"}
@@ -724,6 +726,34 @@ function App() {
     ? Math.max(0, Math.ceil(room.turnDeadline - now / 1000))
     : null;
   const moving = room?.phase === "moving" || motionBusy;
+  const timerDeadline = connected && !moving && room?.status === "playing" && !currentPlayer?.bankrupt
+    ? room.phase === "auction" && room.auction?.bidders.includes(playerId) && room.auction.highBidder !== playerId
+      ? room.auction.deadline
+      : room.currentPlayerId === playerId
+        ? room.phase === "card" && !room.pendingCard?.closingAt
+          ? room.pendingCard?.deadline
+          : room.turnDeadline
+        : null
+    : null;
+  const lastCountdownTick = useRef("");
+  useEffect(() => {
+    if (!sound || !timerDeadline) return;
+    let timer: number;
+    const tick = () => {
+      const remaining = timerDeadline * 1000 - Date.now();
+      const seconds = Math.ceil(remaining / 1000);
+      if (seconds <= 0) return;
+      const key = `${timerDeadline}:${seconds}`;
+      if (!document.hidden && seconds <= 10 && lastCountdownTick.current !== key) {
+        lastCountdownTick.current = key;
+        playTableSound("countdown");
+      }
+      const untilNext = remaining - (Math.min(seconds, 11) - 1) * 1000;
+      timer = window.setTimeout(tick, untilNext + 10);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [sound, timerDeadline]);
 
   if (!room && new URLSearchParams(location.search).has("room"))
     return (
@@ -1067,7 +1097,7 @@ function App() {
                     type="button"
                     key={option.id}
                     className={`theme-option ${theme.id === option.id ? "chosen-theme" : ""}`}
-                    disabled={playerId !== room.hostId}
+                    disabled={!connected || playerId !== room.hostId}
                     aria-pressed={theme.id === option.id}
                     onClick={() => send("choose_theme", { theme: option.id })}
                   >
@@ -1286,7 +1316,6 @@ function App() {
                 </button>
               </>
             )}
-            <a href="#table-activity">Activity</a>
             <button type="button" aria-pressed={sound} onClick={() => {
               if (!sound) {
                 setTableSound(true);
@@ -1321,7 +1350,8 @@ function App() {
             aria-label="Game board. Scroll to explore when zoomed."
           >
             <div className="board-wrap" style={{ width: `${zoom * 100}%` }}>
-              <div className={`board ${purchase ? "is-celebrating" : ""}`} data-board={theme.id}>
+              <div className={`board ${purchase ? "is-celebrating" : ""}`} data-board={theme.id}
+                style={{ "--end-track": `${END_TRACK}fr` } as React.CSSProperties}>
                 <div className={`board-center ${auction ? "auction-center" : ""}`}>
                   {auction ? (
                     <AuctionPanel
@@ -1418,7 +1448,7 @@ function App() {
         <details
           className="game-menu"
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape" && event.currentTarget.open) {
@@ -1469,28 +1499,18 @@ function App() {
               {error}
             </div>
           )}
-          {isMyTurn && (room.phase === "end" || (room.phase === "roll" && active?.jailed)) && (
+          {isMyTurn && room.phase === "roll" && active?.jailed && (
             <div className="turn-card">
-              <span className="section-kicker">{room.phase === "end" ? "TURN COMPLETE" : "IN JAIL"}</span>
-              {room.phase === "end" ? (
-                <button
-                  className="primary-button roll-button"
-                  disabled={moving}
-                  onClick={() => send("end_turn")}
-                >
-                  End turn
-                </button>
-              ) : (
-                <div className="jail-actions">
-                  <button onClick={() => send("pay_jail")}>Pay $50 bail</button>
-                  {(active?.getOutCards || 0) > 0 && (
-                    <button onClick={() => send("use_jail_card")}>Use Jail card</button>
-                  )}
-                </div>
-              )}
+              <span className="section-kicker">IN JAIL</span>
+              <div className="jail-actions">
+                <button disabled={!connected} onClick={() => send("pay_jail")}>Pay $50 bail</button>
+                {(active.getOutCards || 0) > 0 && (
+                  <button disabled={!connected} onClick={() => send("use_jail_card")}>Use Jail card</button>
+                )}
+              </div>
             </div>
           )}
-          {!auction && !spectating && room.phase !== "done" && (moving || !isMyTurn || room.phase !== "end") && <div className="action-panel">
+          {!auction && !spectating && room.phase !== "done" && <div className="action-panel">
             <div className="action-heading">
               <span className="section-kicker">YOUR MOVE</span>
               <span className="turn-status">
@@ -1565,7 +1585,7 @@ function App() {
                 {room.phase === "buy" && <h2>{activeName} is considering {purchaseDeed?.name || "a property"}.</h2>}
                 {room.phase === "card" && <h2>{activeName} is reading a card.</h2>}
                 {room.phase === "debt" && <h2>{activeName} has a payment to resolve.</h2>}
-                {room.phase === "end" && <h2>Waiting for {activeName} to end their turn.</h2>}
+                {room.phase === "end" && <h2>Finishing the turn…</h2>}
               </div>
             )}
           </div>}

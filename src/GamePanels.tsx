@@ -82,11 +82,11 @@ export function Rules({ onClose }: { onClose: () => void }) {
       {[
         [
           "Your turn",
-          "Roll two dice, move clockwise and resolve the space. Passing GO earns $200. Doubles give another roll; three doubles send you to Jail.",
+          "Roll two dice, move clockwise and resolve the space. Passing GO earns $200. The turn advances automatically after the space is resolved. Doubles give another roll, and three doubles send you to Jail.",
         ],
         [
           "Buying & auctions",
-          "Buy an unowned property at its printed price or send it to auction. Any active player can bid in any order, including the player who landed there. The opening bid is $10 and each raise is at least $1. The highest bidder pays the Bank.",
+          "Buy an unowned property at its printed price or send it to auction. Any active player can bid in any order, including the player who landed there. This table starts bidding at the listed property price. Each raise is at least $1. The highest bidder pays the Bank.",
         ],
         [
           "Rent & color sets",
@@ -561,7 +561,7 @@ export function AuctionPanel({ auction, space, players, player, connected, now, 
   const draft = input?.highBid === auction.highBid ? input?.value : undefined;
   const setDraft = (value: string) => setInput({ highBid: auction.highBid, value });
   const leader = players.find((p) => p.id === auction.highBidder);
-  const min = auction.highBid ? auction.highBid + 1 : auction.openingBid;
+  const min = Math.max(auction.openingBid, auction.highBid + 1);
   const max = player?.cash ?? 0;
   const amount = draft === undefined ? min : Number(draft);
   const remaining = Math.min(auction.duration, Math.max(0, auction.deadline - now / 1000));
@@ -578,9 +578,9 @@ export function AuctionPanel({ auction, space, players, player, connected, now, 
       </div>
       <progress aria-label="Auction time remaining" max={auction.duration} value={remaining} />
       <div className="auction-current" aria-live="polite">
-        <span>{leader ? "Highest bid" : "Opening bid"}</span>
+        <span>{leader ? "Highest bid" : "Minimum opening bid"}</span>
         <strong>{cashLabel(leader ? auction.highBid : auction.openingBid)}</strong>
-        <small>{leader ? `${leader.name} is leading` : "Waiting for the first bid"}</small>
+        <small>{leader ? `${leader.name} is leading · Next bid ${cashLabel(min)}` : "Starts at the listed property price"}</small>
       </div>
       {!player?.quit && <form className="auction-bidding" onSubmit={(event) => {
         event.preventDefault();

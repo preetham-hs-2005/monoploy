@@ -142,10 +142,12 @@ async def lifespan(app):
             if "deadline" not in auction:
                 room["currentPlayerId"] = room.pop("auctionOwner", None) or room["currentPlayerId"]
                 auction["bidders"] = [p["id"] for p in alive(room)]
-                auction["openingBid"] = AUCTION_OPENING_BID
-                leader = player_by_id(room, auction["highBidder"])
-                if not leader or leader["cash"] < auction["highBid"]:
-                    auction.update(highBid=0, highBidder=None)
+            auction["openingBid"] = room["board"][auction["space"]]["price"]
+            leader = player_by_id(room, auction["highBidder"])
+            if leader and auction["highBid"] < auction["openingBid"]:
+                auction.update(highBid=0, highBidder=None, bidders=[p["id"] for p in alive(room)])
+            elif not leader or leader["cash"] < auction["highBid"]:
+                auction.update(highBid=0, highBidder=None)
             refresh_auction_clock(auction, time.time())
             room["turnDeadline"] = None
             room["_clockPausedAt"] = time.time()
@@ -192,7 +194,9 @@ def safe_room(code: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="That table could not be found.")
     return room
 
-def add_log(room: dict[str, Any], message: str, trade_id: str | None = None) -> None:
+def add_log(room: dict[str, Any], message: str, trade_id: str | None = None, *, player_ids: tuple[str, ...] = ()) -> None:
+    player_ids_log = room.setdefault("logPlayerIds", [{"ids": []} for _ in room["log"]])
+    room["logPlayerIds"] = (player_ids_log + [{"ids": list(player_ids)}])[-40:]
     if trade_id or "logTradeIds" in room:
         trade_ids = room.setdefault("logTradeIds", [None] * len(room["log"]))
         room["logTradeIds"] = (trade_ids + [trade_id])[-40:]
@@ -220,10 +224,11 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
     result = {key: value for key, value in room.items() if not key.startswith("_")}
     if time.time() < room.get("_revealAt", 0):
         before = room["_beforeRoll"]
-        for key in ("log", "logTradeIds", "lastAction", "owned", "buildings", "mortgaged"):
+        for key in ("log", "logTradeIds", "logPlayerIds", "lastAction", "owned", "buildings", "mortgaged"):
             result[key] = before.get(key)
         result["phase"] = "moving"
-        result["lastAction"] = f"{player_by_id(room, room['lastEvent']['playerId'])['name']} is moving…"
+        result["lastActionPlayerId"] = room["lastEvent"]["playerId"]
+        result["lastAction"] = f"{player_by_id(room, result['lastActionPlayerId'])['name']} is moving…"
         result["pendingSpace"] = None
         result["pendingCard"] = None
         result["debt"] = None
@@ -266,7 +271,7 @@ def finish_if_one_left(room: dict[str, Any]) -> None:
             room["_statsFinished"] = True
         room["phase"] = "done"
         if remaining:
-            add_log(room, f"{remaining[0]['name']} wins the World Tour!")
+            add_log(room, f"{remaining[0]['name']} wins the World Tour!", player_ids=(remaining[0]["id"],))
 
 def send_to_jail(room: dict[str, Any], player: dict[str, Any], reason: str) -> None:
     player["position"] = 10
@@ -274,7 +279,7 @@ def send_to_jail(room: dict[str, Any], player: dict[str, Any], reason: str) -> N
     player["jailTurns"] = 0
     room["extraRoll"] = False
     room["phase"] = "end"
-    add_log(room, f"{player['name']} is sent to Jail — {reason}.")
+    add_log(room, f"{player['name']} is sent to Jail — {reason}.", player_ids=(player["id"],))
 
 def rent_for(room: dict[str, Any], position: int, dice_total: int) -> int:
     space = room['board'][position]
@@ -305,16 +310,17 @@ def rent_for(room: dict[str, Any], position: int, dice_total: int) -> int:
 def transfer_or_bankrupt(room: dict[str, Any], payer: dict[str, Any], amount: int, creditor: dict[str, Any] | None, why: str) -> None:
     if amount <= 0:
         return
+    involved = (payer["id"], creditor["id"]) if creditor else (payer["id"],)
     if payer["cash"] < amount:
         room["debt"] = {"payerId": payer["id"], "creditorId": creditor["id"] if creditor else None, "amount": amount, "reason": why}
         room["phase"] = "debt"
-        add_log(room, f"{payer['name']} owes ${amount} {why}. Raise cash or declare bankruptcy.")
+        add_log(room, f"{payer['name']} owes ${amount} {why}. Raise cash or declare bankruptcy.", player_ids=involved)
         return
     payer["cash"] -= amount
     if creditor:
         creditor["cash"] += amount
         if "rent" in why: accounts.increment(room.get("_seatAccounts", {}).get(creditor["id"]), rentCollected=amount)
-    add_log(room, f"{payer['name']} pays {money(amount)} {why}.")
+    add_log(room, f"{payer['name']} pays {money(amount)} {why}.", player_ids=involved)
 
 def land_on(room: dict[str, Any], player: dict[str, Any], dice_total: int) -> None:
     position = player["position"]
@@ -326,14 +332,14 @@ def land_on(room: dict[str, Any], player: dict[str, Any], dice_total: int) -> No
             room["phase"] = "buy"
             room["pendingSpace"] = position
             price = space["price"]
-            add_log(room, f"{player['name']} landed on {space['name']} (#{position}) — ${price}.")
+            add_log(room, f"{player['name']} landed on {space['name']} (#{position}) — ${price}.", player_ids=(player["id"],))
         elif owner_id != player["id"]:
             owner = player_by_id(room, owner_id)
             if owner and not owner.get("bankrupt"):
                 rent = rent_for(room, position, dice_total)
                 transfer_or_bankrupt(room, player, rent, owner, f"in rent to {owner['name']}")
         else:
-            add_log(room, f"{player['name']} landed on their own {space['name']}.")
+            add_log(room, f"{player['name']} landed on their own {space['name']}.", player_ids=(player["id"],))
     elif space["type"] == "tax":
         transfer_or_bankrupt(room, player, space["amount"], None, f"for {space['name']}")
     elif space["type"] == "go-to-jail":
@@ -341,14 +347,15 @@ def land_on(room: dict[str, Any], player: dict[str, Any], dice_total: int) -> No
     elif space["type"] in ("chance", "chest"):
         draw_board_card(room, player, position, space["type"], dice_total)
     elif space["type"] == "parking":
-        add_log(room, f"{player['name']} took a breather at Free Parking.")
+        add_log(room, f"{player['name']} took a breather at Free Parking.", player_ids=(player["id"],))
     elif space["type"] == "jail":
-        add_log(room, f"{player['name']} is just visiting Jail.")
+        add_log(room, f"{player['name']} is just visiting Jail.", player_ids=(player["id"],))
     elif space["type"] == "go":
-        add_log(room, f"{player['name']} landed on GO.")
+        add_log(room, f"{player['name']} landed on GO.", player_ids=(player["id"],))
 
 CARD_RETURN_SECONDS = .48
 TOKEN_STEP_SECONDS = .32
+ROLL_MOVEMENT_LEAD_SECONDS = 2.02
 
 def board_card_deadline(room, revealed_at):
     seconds = room.get("settings", {}).get("turnSeconds", 0)
@@ -365,7 +372,7 @@ def draw_board_card(room, player, position, deck, dice_total):
     room["_cardEffect"] = {"value": value, "diceTotal": dice_total}
     room["phase"] = "card"
     room["turnDeadline"] = None
-    add_log(room, f"{player['name']} drew a {room['board'][position]['name']} card.")
+    add_log(room, f"{player['name']} drew a {room['board'][position]['name']} card.", player_ids=(player["id"],))
 
 def resolve_board_card(room, now):
     before = deepcopy({key: value for key, value in room.items() if not key.startswith("_")})
@@ -376,13 +383,13 @@ def resolve_board_card(room, now):
     old_position = player["position"]
     path = []
     room["phase"] = "end"
-    add_log(room, f"{player['name']} drew: {card['description']}")
+    add_log(room, f"{player['name']} drew: {card['description']}", player_ids=(player["id"],))
 
     if value == "go" or (isinstance(value, str) and value.startswith("advance:")):
         destination = 0 if value == "go" else int(value.split(":")[1])
         if value == "go" or destination < old_position:
             player["cash"] += 200
-            add_log(room, f"{player['name']} collected $200 for GO.")
+            add_log(room, f"{player['name']} collected $200 for GO.", player_ids=(player["id"],))
         path = [(old_position + step) % 40 for step in range(1, (destination - old_position) % 40 + 1)]
         player["position"] = destination
         land_on(room, player, effect["diceTotal"])
@@ -408,7 +415,7 @@ def resolve_board_card(room, now):
             transfer_or_bankrupt(room, player, -value, None, "by card")
         else:
             player["cash"] += value
-            add_log(room, f"{player['name']} collected ${value} by card.")
+            add_log(room, f"{player['name']} collected ${value} by card.", player_ids=(player["id"],))
 
     event = {"id": str(uuid.uuid4()), "kind": "card_move" if path else "card_resolved",
              "playerId": player["id"], "from": old_position, "to": player["position"], "path": path,
@@ -424,6 +431,8 @@ def resolve_board_card(room, now):
         duration = 0
     room["lastEvent"] = event
     reset_deadline(room, duration)
+    if not path:
+        advance_completed_turn(room)
 
 def tick_board_card(room, now):
     card = room["pendingCard"]
@@ -437,7 +446,6 @@ def tick_board_card(room, now):
     return False
 
 AUCTION_SECONDS = 25
-AUCTION_OPENING_BID = 10
 
 def refresh_auction_clock(auction: dict[str, Any], now: float) -> None:
     auction["deadline"] = now + AUCTION_SECONDS
@@ -449,14 +457,14 @@ def start_auction(room: dict[str, Any], position: int) -> None:
         "highBid": 0,
         "highBidder": None,
         "bidders": [p["id"] for p in alive(room)],
-        "openingBid": AUCTION_OPENING_BID,
+        "openingBid": room["board"][position]["price"],
     }
     refresh_auction_clock(auction, time.time())
     room["auction"] = auction
     room["phase"] = "auction"
     room["pendingSpace"] = position
     room["turnDeadline"] = None
-    add_log(room, f"Auction started for {room['board'][position]['name']}.")
+    add_log(room, f"Auction started for {room['board'][position]['name']}.", player_ids=(room["currentPlayerId"],))
     finish_if_no_challengers(room)
 
 def record_property_sale(room: dict[str, Any], buyer: dict[str, Any], position: int, amount: int) -> None:
@@ -478,7 +486,7 @@ def settle_auction(room: dict[str, Any]) -> None:
     if winner_id:
         winner = player_by_id(room, winner_id)
         record_property_sale(room, winner, position, auction["highBid"])
-        add_log(room, f"{winner['name']} wins {name} for ${auction['highBid']}.")
+        add_log(room, f"{winner['name']} wins {name} for ${auction['highBid']}.", player_ids=(winner["id"],))
     else:
         add_log(room, f"No bids for {name}. The deed stays with the Bank.")
     room["auction"] = None
@@ -508,7 +516,7 @@ def continue_bank_auctions(room: dict[str, Any]) -> None:
         room["turnDeadline"] = time.time() + queue["timeLeft"]
 
 def minimum_auction_bid(auction: dict[str, Any]) -> int:
-    return auction["highBid"] + 1 if auction["highBid"] else auction["openingBid"]
+    return max(auction["openingBid"], auction["highBid"] + 1)
 
 def finish_if_no_challengers(room: dict[str, Any]) -> None:
     auction = room["auction"]
@@ -528,7 +536,7 @@ def finish_trade(room: dict[str, Any], trade: dict[str, Any], status: str, messa
     room.setdefault("deals", []).append({**trade, "status": status, "turn": room["turn"]})
     room["deals"] = room["deals"][-20:]
     room["pendingTrade"] = None
-    add_log(room, message, trade.get("id"))
+    add_log(room, message, trade.get("id"), player_ids=(trade["fromId"], trade["toId"]))
 
 def cancel_trade_for_departure(room: dict[str, Any], player: dict[str, Any]) -> None:
     trade = room.get("pendingTrade")
@@ -546,7 +554,7 @@ def quit_game(room: dict[str, Any], player_id: str) -> None:
         room["buildings"].pop(str(position), None)
     room["mortgaged"] = [position for position in room["mortgaged"] if position not in returned]
     player.update(cash=0, properties=[], getOutCards=0, bankrupt=True, quit=True, jailed=False, jailTurns=0)
-    add_log(room, f"{player['name']} quit. Their assets returned to the Bank.")
+    add_log(room, f"{player['name']} quit. Their assets returned to the Bank.", player_ids=(player["id"],))
 
     cancel_trade_for_departure(room, player)
 
@@ -581,7 +589,7 @@ def quit_game(room: dict[str, Any], player_id: str) -> None:
         room.pop("_cardEffect", None)
         queue.update(phase="roll", pendingSpace=None, timeLeft=None)
         next_player = player_by_id(room, room["currentPlayerId"])
-        add_log(room, f"{next_player['name']}'s turn.")
+        add_log(room, f"{next_player['name']}'s turn.", player_ids=(next_player["id"],))
     elif (debt := room.get("debt")) and debt.get("creditorId") == player_id:
         debt["creditorId"] = None
         add_log(room, "The outstanding payment is now owed to the Bank.")
@@ -681,7 +689,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
                 creditor["cash"] += debt["amount"]
                 if 'rent' in debt.get('reason',''): accounts.increment(room.get('_seatAccounts',{}).get(creditor['id']),rentCollected=debt['amount'])
             room["debt"] = None; room["phase"] = "end"
-            add_log(room, f"{p['name']} settled the debt for ${debt['amount']}.")
+            add_log(room, f"{p['name']} settled the debt for ${debt['amount']}.", player_ids=(p["id"],))
             return
         if creditor:
             creditor["cash"] += p["cash"]
@@ -695,7 +703,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
                     room["owned"].pop(key, None)
         p["cash"] = 0; p["properties"] = []; p["bankrupt"] = True
         room["debt"] = None
-        add_log(room, f"{p['name']} went bankrupt.")
+        add_log(room, f"{p['name']} went bankrupt.", player_ids=(p["id"],))
         cancel_trade_for_departure(room, p)
         finish_if_one_left(room)
         if room["status"] != "finished":
@@ -748,7 +756,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if counter:
             finish_trade(room, pending, "countered", f"{p['name']} countered {target['name']}'s trade offer.")
         room["pendingTrade"] = trade
-        add_log(room, f"{p['name']} offered a trade to {target['name']}.", trade["id"])
+        add_log(room, f"{p['name']} offered a trade to {target['name']}.", trade["id"], player_ids=(p["id"], target["id"]))
         return
     if action in ("accept_trade", "reject_trade", "cancel_trade"):
         trade = room.get("pendingTrade")
@@ -799,7 +807,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         for player in room["players"]:
             player["cash"] = room.get("settings", {}).get("startingCash", 1500)
             accounts.increment(room.get("_seatAccounts", {}).get(player["id"]), gamesPlayed=1)
-        add_log(room, f"The game is on. {room['players'][0]['name']} rolls first.")
+        add_log(room, f"The game is on. {room['players'][0]['name']} rolls first.", player_ids=(player_id,))
         return
     if action == "roll":
         p = require_turn(room, player_id, "roll")
@@ -808,16 +816,16 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             room["dice"] = [d1, d2]
             if d1 == d2:
                 p["jailed"] = False; p["jailTurns"] = 0; p["position"] = (10 + d1 + d2) % 40
-                add_log(room, f"{p['name']} rolled doubles to leave Jail.")
+                add_log(room, f"{p['name']} rolled doubles to leave Jail.", player_ids=(p["id"],))
                 land_on(room, p, d1 + d2)
             else:
                 p["jailTurns"] = p.get("jailTurns", 0) + 1
                 if p["jailTurns"] >= 3:
                     p["cash"] -= 50; p["jailed"] = False; p["position"] = (10 + d1 + d2) % 40
-                    add_log(room, f"{p['name']} pays $50 and leaves Jail.")
+                    add_log(room, f"{p['name']} pays $50 and leaves Jail.", player_ids=(p["id"],))
                     land_on(room, p, d1 + d2)
                 else:
-                    room["phase"] = "end"; add_log(room, f"{p['name']} stays in Jail ({p['jailTurns']}/3).")
+                    room["phase"] = "end"; add_log(room, f"{p['name']} stays in Jail ({p['jailTurns']}/3).", player_ids=(p["id"],))
             room["extraRoll"] = False
             return
         d1, d2 = random.randint(1, 6), random.randint(1, 6)
@@ -832,7 +840,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             room["extraRoll"] = False
         old = p["position"]; p["position"] = (old + d1 + d2) % 40
         if p["position"] < old:
-            p["cash"] += 200; add_log(room, f"{p['name']} passed GO and collected $200.")
+            p["cash"] += 200; add_log(room, f"{p['name']} passed GO and collected $200.", player_ids=(p["id"],))
         land_on(room, p, d1 + d2)
         return
     if action == "pay_jail":
@@ -842,14 +850,14 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if p["cash"] < 50:
             raise ValueError("You need $50 to pay bail.")
         p["cash"] -= 50; p["jailed"] = False; p["jailTurns"] = 0
-        add_log(room, f"{p['name']} pays $50 to leave Jail.")
+        add_log(room, f"{p['name']} pays $50 to leave Jail.", player_ids=(p["id"],))
         return
     if action == "use_jail_card":
         p = require_turn(room, player_id, "roll")
         if not p.get("jailed") or p.get("getOutCards", 0) < 1:
             raise ValueError("You do not have a Get Out of Jail Free card.")
         p["getOutCards"] -= 1; p["jailed"] = False; p["jailTurns"] = 0
-        add_log(room, f"{p['name']} uses a Get Out of Jail Free card.")
+        add_log(room, f"{p['name']} uses a Get Out of Jail Free card.", player_ids=(p["id"],))
         return
     if action == "buy":
         p = require_turn(room, player_id, "buy")
@@ -859,7 +867,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if p["cash"] < price: raise ValueError("You do not have enough cash to buy this property.")
         record_property_sale(room, p, space_id, price)
         room["phase"] = "end"; room["pendingSpace"] = None
-        add_log(room, f"{p['name']} bought {room['board'][space_id]['name']} for ${price}.")
+        add_log(room, f"{p['name']} bought {room['board'][space_id]['name']} for ${price}.", player_ids=(p["id"],))
         return
     if action == "decline":
         p = require_turn(room, player_id, "buy")
@@ -886,22 +894,11 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             auction["highBid"] = amount
             auction["highBidder"] = player_id
             refresh_auction_clock(auction, now)
-            add_log(room, f"{p['name']} bids ${amount} for {room['board'][auction['space']]['name']}.")
+            add_log(room, f"{p['name']} bids ${amount} for {room['board'][auction['space']]['name']}.", player_ids=(p["id"],))
         else:
             auction["bidders"].remove(player_id)
-            add_log(room, f"{p['name']} passes on the auction.")
+            add_log(room, f"{p['name']} passes on the auction.", player_ids=(p["id"],))
         finish_if_no_challengers(room)
-        return
-    if action == "end_turn":
-        p = require_turn(room, player_id, "end")
-        if room.get("extraRoll") and not p.get("jailed"):
-            room["phase"] = "roll"; room["extraRoll"] = False
-            add_log(room, f"{p['name']} rolled doubles and goes again.")
-        else:
-            nxt = next_alive(room, p["id"])
-            room["currentPlayerId"] = nxt["id"] if nxt else p["id"]
-            room["phase"] = "roll"; room["turn"] += 1; room["doublesCount"] = 0; room["extraRoll"] = False
-            if nxt: add_log(room, f"{nxt['name']}'s turn.")
         return
     if action in ("build", "sell_building", "mortgage", "unmortgage"):
         p = player_by_id(room, player_id)
@@ -942,7 +939,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             if level < 4 and house_stock < 1:
                 raise ValueError("The bank has no houses left.")
             levels[str(position)] = level + 1; p["cash"] -= build_cost
-            add_log(room, f"{p['name']} built {'a hotel' if level == 4 else 'a house'} on {room['board'][position]['name']} for ${build_cost}.")
+            add_log(room, f"{p['name']} built {'a hotel' if level == 4 else 'a house'} on {room['board'][position]['name']} for ${build_cost}.", player_ids=(p["id"],))
             return
         if action == "sell_building":
             if level < 1:
@@ -955,10 +952,10 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
                 if house_stock < 4:
                     raise ValueError("The bank needs four houses available to exchange for this hotel.")
                 levels[str(position)] = 4
-                add_log(room, f"{p['name']} sold the hotel on {room['board'][position]['name']}.")
+                add_log(room, f"{p['name']} sold the hotel on {room['board'][position]['name']}.", player_ids=(p["id"],))
             else:
                 levels[str(position)] = level - 1
-                add_log(room, f"{p['name']} sold a house on {room['board'][position]['name']}.")
+                add_log(room, f"{p['name']} sold a house on {room['board'][position]['name']}.", player_ids=(p["id"],))
             p["cash"] += build_cost // 2
             if levels.get(str(position), 0) == 0: levels.pop(str(position), None)
             return
@@ -968,7 +965,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             if position in mortgaged:
                 raise ValueError("This property is already mortgaged.")
             mortgaged.append(position); p["cash"] += price // 2
-            add_log(room, f"{p['name']} mortgaged {room['board'][position]['name']} for ${price // 2}.")
+            add_log(room, f"{p['name']} mortgaged {room['board'][position]['name']} for ${price // 2}.", player_ids=(p["id"],))
             return
         if position not in mortgaged:
             raise ValueError("This property is not mortgaged.")
@@ -976,7 +973,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if p["cash"] < payoff:
             raise ValueError(f"You need ${payoff} to unmortgage this property.")
         mortgaged.remove(position); p["cash"] -= payoff
-        add_log(room, f"{p['name']} unmortgaged {room['board'][position]['name']} for ${payoff}.")
+        add_log(room, f"{p['name']} unmortgaged {room['board'][position]['name']} for ${payoff}.", player_ids=(p["id"],))
         return
     raise ValueError("That move is not available yet.")
 
@@ -993,6 +990,23 @@ def account_for_seat(room, player_id):
 def reset_deadline(room, extra=0):
     seconds = room.get("settings", {}).get("turnSeconds", 0)
     room["turnDeadline"] = time.time() + seconds + extra if seconds and room["status"] == "playing" and room["phase"] not in ("debt", "auction", "card") else None
+
+def advance_completed_turn(room: dict[str, Any]) -> bool:
+    if room["status"] != "playing" or room["phase"] != "end":
+        return False
+    player = player_by_id(room, room["currentPlayerId"])
+    room["phase"] = "roll"
+    if room.get("extraRoll") and not player.get("jailed"):
+        add_log(room, f"{player['name']} rolled doubles and goes again.", player_ids=(player["id"],))
+    else:
+        next_player = next_alive(room, player["id"])
+        room["currentPlayerId"] = next_player["id"]
+        room["turn"] += 1
+        room["doublesCount"] = 0
+        add_log(room, f"{next_player['name']}'s turn.", player_ids=(next_player["id"],))
+    room["extraRoll"] = False
+    reset_deadline(room)
+    return True
 
 def execute(room, player_id, packet):
     if time.time() < room.get("_revealAt", 0):
@@ -1021,9 +1035,10 @@ def execute(room, player_id, packet):
             else:
                 path += [(last + step) % 40 for step in range(1, (event["to"] - last + 40) % 40 + 1)]
         event["path"] = path
-        duration = .82 + len(path) * TOKEN_STEP_SECONDS + .2
+        duration = ROLL_MOVEMENT_LEAD_SECONDS + len(path) * TOKEN_STEP_SECONDS + .2
         event["startedAt"] = time.time()
-        event["revealAt"] = time.time() + duration
+        event["movementAt"] = event["startedAt"] + ROLL_MOVEMENT_LEAD_SECONDS
+        event["revealAt"] = event["startedAt"] + duration
         room["_beforeRoll"] = before
         room["_revealAt"] = event["revealAt"]
         if room["phase"] == "card":
@@ -1037,8 +1052,8 @@ def execute(room, player_id, packet):
         reset_deadline(room)
     if room["phase"] == "debt" or room["status"] == "finished":
         room["turnDeadline"] = None
-    if action == "settle_debt":
-        reset_deadline(room)
+    if action != "roll" and time.time() >= room.get("_revealAt", 0):
+        advance_completed_turn(room)
 
 @app.get("/api/me")
 async def me(request: Request):
@@ -1064,7 +1079,7 @@ async def create_room(data: CreateRoom, request: Request):
                   "position": 0, "properties": [], "connected": False, "jailed": False, "bankrupt": False, "account": bool(uid)}
         room = {"code": code, "status": "lobby", "hostId": data.playerId, "players": [player], "turn": 0, "phase": "lobby",
                 "currentPlayerId": None, "dice": None, "lastAction": "", "auction": None, "owned": {}, "buildings": {},
-                "mortgaged": [], "pendingTrade": None, "deals": [], "debt": None, "log": [f"{name} created the table."],
+                "mortgaged": [], "pendingTrade": None, "deals": [], "debt": None, "log": [f"{name} created the table."], "logPlayerIds": [{"ids": [data.playerId]}],
                 "board": make_board(BOARD, data.theme), "theme": data.theme, "extraRoll": False, "doublesCount": 0,
                 "settings": {"startingCash": 1500, "turnSeconds": 120}, "turnDeadline": None,
                 "_seatKeys": {data.playerId: data.seatKey}, "_accounts": {uid: data.playerId} if uid else {},
@@ -1112,7 +1127,7 @@ async def join_room(code: str, data: JoinRoom, request: Request):
             if uid:
                 room.setdefault("_accounts", {})[uid] = player_id
                 room.setdefault("_seatAccounts", {})[player_id] = uid
-            add_log(room, f"{name} joined the table.")
+            add_log(room, f"{name} joined the table.", player_ids=(player_id,))
         save_rooms()
     await broadcast(room["code"])
     return {"room": public_room(room, player_id), "selfId": player_id}
@@ -1219,20 +1234,24 @@ async def room_clock():
                         room["_clockPausedAt"] = now
                         changed.append(code)
                     continue
+                if advance_completed_turn(room):
+                    changed.append(code)
+                    continue
                 if room["phase"] == "card" and room.get("pendingCard"):
                     if tick_board_card(room, now):
                         changed.append(code)
                     continue
                 if room["phase"] == "auction" and room.get("auction"):
                     if expire_auction(room, now):
+                        advance_completed_turn(room)
                         changed.append(code)
                     continue
                 if room["status"] != "playing" or not room.get("turnDeadline") or now < room["turnDeadline"]:
                     continue
-                action = {"roll": "roll", "buy": "decline", "end": "end_turn"}.get(room["phase"])
+                action = {"roll": "roll", "buy": "decline"}.get(room["phase"])
                 if action:
                     pid = room["currentPlayerId"]
-                    add_log(room, f"{player_by_id(room, pid)['name']}'s timer expired. The table continues automatically.")
+                    add_log(room, f"{player_by_id(room, pid)['name']}'s timer expired. The table continues automatically.", player_ids=(pid,))
                     execute(room, pid, {"action": action})
                     reset_deadline(room, max(0, room.get("_revealAt", now) - now))
                     changed.append(code)

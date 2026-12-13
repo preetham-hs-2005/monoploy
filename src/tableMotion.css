@@ -213,7 +213,9 @@
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: clamp(8px, 3vmin, 20px);
+  box-sizing: border-box;
+  overflow: auto;
 }
 .draw-card-layer[data-deck="chest"] {
   --deck-color: #41bae7;
@@ -231,7 +233,8 @@
   position: relative;
   display: grid;
   width: min(385px, 100%);
-  min-height: 245px;
+  box-sizing: border-box;
+  min-height: min(245px, 100%);
   align-content: center;
   justify-items: center;
   gap: 10px;

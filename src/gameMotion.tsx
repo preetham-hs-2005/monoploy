@@ -4,7 +4,9 @@ import { drawDice } from "./diceRender";
 
 import {
   displayPlayerColor,
+  END_TRACK,
   ROLL_MS,
+  movementLead,
   STEP_MS,
   gridPosition,
   movementSteps,
@@ -13,9 +15,10 @@ import type { GameEvent } from "./motion";
 export type { GameEvent } from "./motion";
 // The corner tracks are wider, giving side properties room for upright labels.
 function trackCenter(track: number) {
-  if (track === 1) return (0.8 / 12.2) * 100;
-  if (track === 11) return (11.4 / 12.2) * 100;
-  return ((1.6 + track - 2 + 0.5) / 12.2) * 100;
+  const units = 9 + END_TRACK * 2;
+  if (track === 1) return (END_TRACK / 2 / units) * 100;
+  if (track === 11) return (1 - END_TRACK / 2 / units) * 100;
+  return ((END_TRACK + track - 2 + 0.5) / units) * 100;
 }
 
 export function Dice({ values, rolling, large = false }: {
@@ -122,9 +125,9 @@ export function Pawn({
       ),
   );
   const startedAt = event?.startedAt;
+  const lead = event ? movementLead(event) : 0;
   useLayoutEffect(() => {
     const path = JSON.parse(pathText) as number[];
-    const lead = kind === "roll" ? ROLL_MS : 0;
     const timers: number[] = [];
     const frame = requestAnimationFrame(() => {
       const elapsed = startedAt ? Date.now() - startedAt * 1000 : 0;
@@ -168,6 +171,7 @@ export function Pawn({
     destination,
     pathText,
     startedAt,
+    lead,
     player.id,
     player.position,
   ]);

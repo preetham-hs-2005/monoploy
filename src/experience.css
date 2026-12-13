@@ -331,6 +331,12 @@ html[data-theme="dark"] {
   border-inline-start-color: var(--event-color);
   background: color-mix(in srgb, var(--event-color) 12%, var(--surface));
 }
+.feed-entry[data-mine="true"] {
+  --event-color: var(--own-event-color);
+  border-inline-start-color: var(--own-event-color);
+  background: color-mix(in srgb, var(--own-event-color) 13%, var(--surface));
+}
+.feed-entry[data-mine="true"] > p { color: var(--ink); }
 .feed-entry.is-latest p {
   color: var(--ink);
   font-size: 13px;

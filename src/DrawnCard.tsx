@@ -11,11 +11,11 @@ export function DrawnCard({ card, playerName, canContinue, connected, onContinue
   connected: boolean;
   onContinue: () => void;
 }) {
+  const layer = useRef<HTMLDivElement>(null);
   const face = useRef<HTMLDivElement>(null);
   const proceed = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
   const previousFocus = useRef<HTMLElement | null>(null);
-  const flight = useRef<Animation | null>(null);
   const closing = card.closingAt != null;
   const title = card.deck === "chance" ? "Chance" : "Community Chest";
 
@@ -28,28 +28,51 @@ export function DrawnCard({ card, playerName, canContinue, connected, onContinue
   }, []);
 
   useLayoutEffect(() => {
+    const element = layer.current;
+    const viewport = window.visualViewport;
+    if (!element || !viewport) return;
+    const centerInViewport = () => {
+      element.style.left = `${viewport.offsetLeft}px`;
+      element.style.top = `${viewport.offsetTop}px`;
+      element.style.width = `${viewport.width}px`;
+      element.style.height = `${viewport.height}px`;
+    };
+    centerInViewport();
+    viewport.addEventListener("resize", centerInViewport);
+    viewport.addEventListener("scroll", centerInViewport);
+    return () => {
+      viewport.removeEventListener("resize", centerInViewport);
+      viewport.removeEventListener("scroll", centerInViewport);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
     const node = face.current;
     if (!node) return;
+    const bounds = layer.current?.getBoundingClientRect();
     const source = document.querySelector(`.board [data-space="${card.space}"]`)?.getBoundingClientRect();
     const target = node.getBoundingClientRect();
-    const x = source ? Math.max(0, Math.min(innerWidth, source.left + source.width / 2)) : target.left + target.width / 2;
-    const y = source ? Math.max(0, Math.min(innerHeight, source.top + source.height / 2)) : target.top + target.height / 2;
+    const x = source ? Math.max(bounds?.left ?? 0, Math.min(bounds?.right ?? innerWidth, source.left + source.width / 2)) : target.left + target.width / 2;
+    const y = source ? Math.max(bounds?.top ?? 0, Math.min(bounds?.bottom ?? innerHeight, source.top + source.height / 2)) : target.top + target.height / 2;
     const translate = `translate(${x - target.left - target.width / 2}px, ${y - target.top - target.height / 2}px)`;
     const scale = `scale(${(source?.width || target.width * .3) / target.width}, ${(source?.height || target.height * .3) / target.height})`;
     const folded = { transform: `${translate} ${scale}`, opacity: 0, clipPath: "inset(42% 1% 0 1% round 8px)" };
     const flat = { transform: "translate(0, 0) scale(1)", opacity: 1, clipPath: "inset(0 round 12px)" };
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const time = closing ? Math.max(1, card.closingAt! * 1000 - Date.now()) : revealMs;
-    flight.current = node.animate(reduced ? (closing ? [{opacity: 1}, {opacity: 0}] : [{opacity: 0}, {opacity: 1}])
+    const flight = node.animate(reduced ? (closing ? [{opacity: 1}, {opacity: 0}] : [{opacity: 0}, {opacity: 1}])
       : closing ? [flat, folded] : [folded, {...folded, opacity: .85, clipPath: "inset(0 round 8px)", offset: .11}, flat], {
       duration: reduced ? Math.min(time, 110) : time,
       easing: closing ? "cubic-bezier(.5,.07,.83,.58)" : "cubic-bezier(.15,.62,.25,1)",
       fill: "both",
     });
-    void flight.current.finished.then(() => {
-      if (!closing) setReady(true);
+    void flight.finished.then(() => {
+      if (!closing) {
+        flight.cancel();
+        setReady(true);
+      }
     }).catch(() => {});
-    return () => { flight.current?.cancel(); };
+    return () => flight.cancel();
   }, [card.space, card.closingAt, closing]);
 
   const canClick = canContinue && connected && ready && !closing;
@@ -57,7 +80,7 @@ export function DrawnCard({ card, playerName, canContinue, connected, onContinue
     if (canClick) proceed.current?.focus({ preventScroll: true });
   }, [canClick]);
   return createPortal(
-    <div className={`draw-card-layer ${closing ? "draw-card-closing" : ""}`} data-deck={card.deck}>
+    <div ref={layer} className={`draw-card-layer ${closing ? "draw-card-closing" : ""}`} data-deck={card.deck}>
       <div className="draw-card-backdrop" aria-hidden="true" />
       <div className="draw-card" ref={face} role="dialog" aria-modal="true" aria-labelledby="draw-card-title"
         aria-describedby="draw-card-description draw-card-instruction" tabIndex={-1}

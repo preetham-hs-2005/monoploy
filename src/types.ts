@@ -136,6 +136,8 @@ export type Room = {
   pendingTrade?: Trade | null;
   debt?: Debt | null;
   log: string[];
+  lastActionPlayerId?: string;
+  logPlayerIds?: { ids: string[] }[];
   logTradeIds?: (string | null)[] | null;
   owned?: Record<string, string>;
   buildings?: Record<string, number>;

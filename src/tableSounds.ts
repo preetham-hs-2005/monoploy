@@ -52,7 +52,7 @@ function bell(at: number, frequency: number, strength: number, decay: number, ty
   tone.stop(at + decay);
 }
 
-export function playTableSound(cue: "roll" | "step" | "land" | "purchase") {
+export function playTableSound(cue: "roll" | "step" | "land" | "purchase" | "countdown") {
   if (!enabled || !audio) return;
   if (audio.state === "suspended") {
     const queuedAt = performance.now();
@@ -76,6 +76,8 @@ export function playTableSound(cue: "roll" | "step" | "land" | "purchase") {
     tap(at, 650, 0.21, 0.075);
     bell(at + 0.015, 392, 0.12, 0.25, "triangle");
     bell(at + 0.074, 784, 0.067, 0.38);
+  } else if (cue === "countdown") {
+    bell(at, 660, 0.035, 0.09);
   } else {
     tap(at, 1260, 0.29, 0.085);
     [523.25, 659.25, 783.99, 1046.5].forEach((note, i) => {

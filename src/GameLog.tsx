@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { LiveTradeOffer, TradeSummary } from "./GamePanels";
+import { displayPlayerColor } from "./motion";
 import { tradeStatusLabel } from "./types";
 import type { Room, Trade, TradeAction } from "./types";
 
@@ -32,6 +33,9 @@ export function GameLog({ room, selfId, locked, onDeals, onTradeAction }: {
   const latest = room.lastAction || room.log.at(-1) || "Your table is ready.";
   const entries = room.log.at(-1) === latest ? room.log : [...room.log, latest];
   const repeats = new Map<string, number>();
+  const selfIndex = room.players.findIndex((player) => player.id === selfId);
+  const ownColor = selfIndex < 0 ? undefined : displayPlayerColor(room.players[selfIndex].color, selfIndex);
+  const involvesMe = (trade?: Trade | null) => trade?.fromId === selfId || trade?.toId === selfId;
   const pending = room.pendingTrade;
   const pendingIndex = pending?.id ? room.logTradeIds?.indexOf(pending.id) ?? -1 : -1;
   const history = new Map(room.deals?.filter((trade) => trade.id).map((trade) => [trade.id, trade]));
@@ -63,7 +67,7 @@ export function GameLog({ room, selfId, locked, onDeals, onTradeAction }: {
   }, [room.log, latest]);
 
   return (
-    <section className="live-table-feed" id="table-activity" aria-labelledby="game-log-heading" tabIndex={-1}>
+    <section className="live-table-feed" id="table-activity" aria-labelledby="game-log-heading" style={{ "--own-event-color": ownColor } as CSSProperties}>
       <header className="feed-header">
         <h2 id="game-log-heading">Game log</h2>
         <div className="feed-header-actions">
@@ -83,7 +87,7 @@ export function GameLog({ room, selfId, locked, onDeals, onTradeAction }: {
       }}>
         <ol className="feed-entries">
           {pending && pendingIndex < 0 && (
-            <li className="feed-entry has-live-offer" data-tone="trade">
+            <li className="feed-entry has-live-offer" data-tone="trade" data-mine={involvesMe(pending) || undefined}>
               <div className="feed-entry-heading"><span>Trade offered</span><span className="feed-trade-state">Open</span></div>
               <p>{room.players.find((p) => p.id === pending.fromId)?.name} offered a trade to {room.players.find((p) => p.id === pending.toId)?.name}.</p>
               {liveOffer}
@@ -98,8 +102,11 @@ export function GameLog({ room, selfId, locked, onDeals, onTradeAction }: {
             const deal = tradeId ? history.get(tradeId) : undefined;
             const { label, color } = describe(message);
             const status = deal?.status;
+            const isMine = room.logPlayerIds?.[index]?.ids.includes(selfId)
+              || (index >= room.log.length && room.lastActionPlayerId === selfId)
+              || involvesMe(isOpenOffer ? pending : deal);
             return (
-              <li key={`${message}-${count}`} className={`feed-entry${newest ? " is-latest" : ""}${isOpenOffer ? " has-live-offer" : ""}`} data-tone={tradeId ? "trade" : color}>
+              <li key={`${message}-${count}`} className={`feed-entry${newest ? " is-latest" : ""}${isOpenOffer ? " has-live-offer" : ""}`} data-tone={tradeId ? "trade" : color} data-mine={isMine || undefined}>
                 <div className="feed-entry-heading">
                   <span>{isOpenOffer ? "Trade offered" : tradeId ? "Trade" : label}</span>
                   <span className="feed-entry-tags">
