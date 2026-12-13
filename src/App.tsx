@@ -1415,14 +1415,14 @@ function App() {
                                 ? `${room.dice[0] + room.dice[1]} spaces`
                                 : "Ready to roll"}
                         </span>
-                        {isMyTurn && room.phase === "roll" && (
+                        {room.phase !== "done" && (theme.id !== "f1" || (isMyTurn && room.phase === "roll")) && (
                           <button
                             type="button"
                             className="primary-button roll-button center-roll"
-                            disabled={moving || !connected}
+                            disabled={!isMyTurn || room.phase !== "roll" || moving || !connected}
                             onClick={() => send("roll")}
                           >
-                            {active?.jailed ? "Roll for doubles" : "Roll dice"}
+                            {isMyTurn && active?.jailed ? "Roll for doubles" : "Roll dice"}
                           </button>
                         )}
                       </div>

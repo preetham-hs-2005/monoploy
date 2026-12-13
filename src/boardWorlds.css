@@ -439,7 +439,23 @@ html[data-theme="dark"] .board[data-board="f1"] .board-center:not(.auction-cente
   top: 72%;
   transform: translateY(-50%);
 }
-html[data-theme] .board[data-board="f1"] .center-roll { background: #f37b67; color: #281013; }
+html[data-theme] .board[data-board="f1"] .center-roll {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: #fff1e8;
+  text-shadow: 0 1px 4px #000, 0 0 8px #000b;
+  text-decoration: underline;
+  text-decoration-color: #f28c79;
+  text-underline-offset: .33em;
+}
+html[data-theme] .board[data-board="f1"] .center-roll:hover:not(:disabled) {
+  color: #ffc2b2;
+}
+html[data-theme] .board[data-board="f1"] .center-roll:focus-visible {
+  outline: 2px solid #ffc2b2;
+  outline-offset: 1px;
+}
 
 html[data-theme] .board[data-board="places"] .center-title {
   position: absolute;
