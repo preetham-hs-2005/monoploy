@@ -47,7 +47,7 @@ export function gridPosition(index: number) {
 }
 
 export function movementSteps(event?: GameEvent | null) {
-  if (!event || event.kind !== "roll") return 0;
+  if (!event || (event.kind !== "roll" && event.kind !== "card_move")) return 0;
   return (
     event.path?.length ??
     (event.teleport ? 1 : (event.to - event.from + 40) % 40)

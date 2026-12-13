@@ -93,6 +93,15 @@ export const GROUP_COLORS: Record<string, string> = {
   green: "#21a575",
   "dark-blue": "#4369da",
 };
+export type BoardCard = {
+  id: string;
+  deck: "chance" | "chest";
+  playerId: string;
+  space: number;
+  description: string;
+  deadline: number | null;
+  closingAt?: number;
+};
 export type Room = {
   theme?: ThemeId;
   settings?: { startingCash: number; turnSeconds: number };
@@ -101,6 +110,7 @@ export type Room = {
   deals?: Trade[];
   lastEvent?: GameEvent;
   pendingSpace?: number | null;
+  pendingCard?: BoardCard | null;
   code: string;
   status: "lobby" | "playing" | "finished";
   hostId: string;

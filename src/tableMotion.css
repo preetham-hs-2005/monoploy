@@ -205,3 +205,85 @@
 @media (prefers-reduced-motion: reduce) {
   .board .center-title, .board .center-dice { transition: none; }
 }
+
+.draw-card-layer {
+  --deck-color: #ecaa36;
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.draw-card-layer[data-deck="chest"] {
+  --deck-color: #41bae7;
+}
+.draw-card-backdrop {
+  position: absolute;
+  inset: 0;
+  background: #09091386;
+  animation: drawn-card-dim 420ms ease-out both;
+}
+.draw-card-closing .draw-card-backdrop {
+  animation: drawn-card-undim 480ms ease-out both;
+}
+.draw-card {
+  position: relative;
+  display: grid;
+  width: min(385px, 100%);
+  min-height: 245px;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 23px 24px;
+  border: 1px solid var(--line);
+  border-top: 6px solid var(--deck-color);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 17px 50px #0006, 0 0 20px color-mix(in srgb, var(--deck-color) 36%, transparent);
+  text-align: center;
+  will-change: transform, opacity;
+}
+.draw-card-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  color: #141417;
+  background: var(--deck-color);
+  font: 700 24px/1 "Space Grotesk", sans-serif;
+}
+.draw-card h2 {
+  margin: 0;
+  font: 750 clamp(23px, 5vw, 31px)/1.15 "Space Grotesk", sans-serif;
+}
+.draw-card p {
+  margin: 2px 0 5px;
+  font-size: clamp(15px, 3.8vw, 19px);
+  line-height: 1.35;
+}
+#draw-card-instruction {
+  color: var(--muted);
+  font-size: 12px;
+}
+.draw-card-hit {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+.draw-card-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -5px;
+}
+.draw-card-hit:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--deck-color);
+}
+@keyframes drawn-card-dim { from { opacity: 0; } to { opacity: 1; } }
+@keyframes drawn-card-undim { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .draw-card-layer .draw-card-backdrop { animation-duration: 100ms; }
+}

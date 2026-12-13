@@ -15,6 +15,7 @@ import {
   tradeStatusLabel,
 } from "./GamePanels";
 import { GameLog } from "./GameLog";
+import { DrawnCard } from "./DrawnCard";
 import "./experience.css";
 import "./App.css";
 import "./board.css";
@@ -205,28 +206,29 @@ function App() {
     setRolling(false);
     setMotionBusy(false);
     setLanding(null);
-    if (event.kind === "roll") {
+    if (event.kind === "roll" || event.kind === "card_move") {
+      const diceLead = event.kind === "roll" ? ROLL_MS : 0;
       clearTimeout(purchaseTimer.current);
       setPurchase(null);
       const remaining = Math.max(
         0,
         (event.revealAt ||
           Date.now() / 1000 +
-            ROLL_MS / 1000 +
+            diceLead / 1000 +
             (movementSteps(event) * STEP_MS) / 1000) *
           1000 -
           Date.now(),
       );
       const rollingRemaining = Math.max(
         0,
-        (event.startedAt || Date.now() / 1000) * 1000 + ROLL_MS - Date.now(),
+        (event.startedAt || Date.now() / 1000) * 1000 + diceLead - Date.now(),
       );
       setRolling(rollingRemaining > 0);
       setMotionBusy(remaining > 0);
       if (rollingRemaining > ROLL_MS * .65) playTableSound("roll");
       const elapsed = Date.now() - (event.startedAt ?? Date.now() / 1000) * 1000;
       for (let step = 0; step < movementSteps(event); step++) {
-        const delay = ROLL_MS + (step + .72) * STEP_MS - elapsed;
+        const delay = diceLead + (step + .72) * STEP_MS - elapsed;
         if (delay > 0 && delay < remaining) {
           motionTimers.current.push(window.setTimeout(() => playTableSound("step"), delay));
         }
@@ -1184,6 +1186,7 @@ function App() {
     setQuitMode(mode);
   };
   const auction = room.phase === "auction" ? room.auction : null;
+  const drawnCard = room.phase === "card" && !moving ? room.pendingCard : null;
   const buyer = purchase && room.players.find((p) => p.id === purchase.playerId);
   const boughtSpace = purchase?.space === undefined ? undefined : board[purchase.space];
   const moment = purchase || landing;
@@ -1194,6 +1197,10 @@ function App() {
       className={`game-shell ${expanded ? "board-focused" : ""} ${motionBusy ? "game-in-motion" : ""}`}
     >
       {overlays}
+      {drawnCard && <DrawnCard key={drawnCard.id} card={drawnCard}
+        playerName={room.players.find((p) => p.id === drawnCard.playerId)?.name || "the current player"}
+        canContinue={drawnCard.playerId === playerId} connected={connected}
+        onContinue={() => send("continue_card", { cardId: drawnCard.id })} />}
       {quitMode && canQuit && (
         <Modal title={quitMode === "spectate" ? "Quit and spectate?" : "Quit this game?"} onClose={() => { if (!quitPending) setQuitMode(null); }} className="quit-dialog">
           <p>Your assets go to the Bank. {quitMode === "spectate" ? "You can keep watching the match." : "You’ll return to the home screen."}</p>
@@ -1625,6 +1632,7 @@ function BoardTile({
         } as React.CSSProperties
       }
       data-edge={side}
+      data-space={index}
       onClick={onSelect}
       title={owner ? `${space.name} · ${owner.name}` : space.name}
       aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}`}

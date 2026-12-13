@@ -54,6 +54,63 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual(self.room['owned']['3'],'host')
         self.assertEqual((self.room['lastEvent']['kind'], self.room['lastEvent']['space'], self.room['lastEvent']['amount']), ('buy', 3, 60))
         self.assertTrue(any(call.kwargs.get('propertiesBought')==1 for call in self.stats.call_args_list))
+    def test_chest_is_hidden_then_waits_to_apply_cash_until_the_card_returns(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        with patch.object(game.random, 'randint', side_effect=[1, 1]), patch.object(game.random, 'choice', return_value=('Bank error. Collect $200.', 200)):
+            game.execute(self.room, 'host', {'action': 'roll'})
+        self.assertIsNone(game.public_room(self.room, 'guest')['pendingCard'])
+        self.assertEqual(self.room['players'][0]['cash'], 1500)
+        self.room['_revealAt'] = time.time() - 1
+        card = game.public_room(self.room, 'guest')['pendingCard']
+        self.assertEqual((card['deck'], card['space']), ('chest', 2))
+        self.assertIsNone(self.room['turnDeadline'])
+        packet = {'action': 'continue_card', 'cardId': card['id']}
+        with self.assertRaises(ValueError):
+            game.execute(self.room, 'guest', packet)
+        game.execute(self.room, 'host', packet)
+        self.assertFalse(game.tick_board_card(self.room, card['closingAt'] - .01))
+        self.assertEqual(self.room['players'][0]['cash'], 1500)
+        self.assertTrue(game.tick_board_card(self.room, card['closingAt']))
+        self.assertEqual(self.room['players'][0]['cash'], 1700)
+        self.assertEqual(self.room['phase'], 'end')
+        with self.assertRaises(ValueError):
+            game.execute(self.room, 'host', packet)
+
+    def test_chance_jail_moves_in_a_second_animation(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room['players'][0]['position'] = 5
+        with patch.object(game.random, 'randint', side_effect=[1, 1]), patch.object(game.random, 'choice', return_value=('Go directly to Jail.', 'jail')):
+            game.execute(self.room, 'host', {'action': 'roll'})
+        self.assertEqual(self.room['players'][0]['position'], 7)
+        self.assertEqual(self.room['lastEvent']['path'], [6, 7])
+        self.room['_revealAt'] = time.time() - 1
+        card = self.room['pendingCard']
+        game.execute(self.room, 'host', {'action': 'continue_card', 'cardId': card['id']})
+        self.assertEqual(self.room['players'][0]['position'], 7)
+        game.tick_board_card(self.room, card['closingAt'])
+        event = self.room['lastEvent']
+        self.assertEqual((event['kind'], event['from'], event['to'], event['path']), ('card_move', 7, 10, [10]))
+        self.assertTrue(self.room['players'][0]['jailed'])
+        self.assertEqual(game.public_room(self.room, 'guest')['phase'], 'moving')
+
+    def test_card_timeout_and_chained_draw(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room['players'][0]['position'] = 30
+        with patch.object(game.random, 'randint', side_effect=[2, 4]), patch.object(game.random, 'choice', return_value=('Go back three spaces.', 'back:3')):
+            game.execute(self.room, 'host', {'action': 'roll'})
+        first = self.room['pendingCard']
+        self.assertTrue(game.tick_board_card(self.room, first['deadline']))
+        with patch.object(game.random, 'choice', return_value=('Pay school fees of $100.', -100)):
+            self.assertTrue(game.tick_board_card(self.room, first['closingAt']))
+        self.assertEqual(self.room['lastEvent']['path'], [35, 34, 33])
+        second = self.room['pendingCard']
+        self.assertEqual((second['deck'], second['space']), ('chest', 33))
+        self.assertIsNone(game.public_room(self.room, 'host')['pendingCard'])
+        self.room['_revealAt'] = time.time() - 1
+        game.execute(self.room, 'host', {'action': 'continue_card', 'cardId': second['id']})
+        game.tick_board_card(self.room, second['closingAt'])
+        self.assertEqual(self.room['players'][0]['cash'], 1400)
+
     def test_public_trade_terms_link_to_offer_and_accepted_log(self):
         game.execute(self.room, 'host', {'action': 'start'})
         self.room['owned'] = {'1': 'host', '6': 'guest'}

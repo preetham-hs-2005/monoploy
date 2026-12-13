@@ -225,6 +225,7 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
         result["phase"] = "moving"
         result["lastAction"] = f"{player_by_id(room, room['lastEvent']['playerId'])['name']} is moving…"
         result["pendingSpace"] = None
+        result["pendingCard"] = None
         result["debt"] = None
         result["revealAt"] = room["_revealAt"]
         result["players"] = [{**p, "cash": next((old["cash"] for old in before["players"] if old["id"] == p["id"]), p["cash"])} for p in room["players"]]
@@ -338,46 +339,102 @@ def land_on(room: dict[str, Any], player: dict[str, Any], dice_total: int) -> No
     elif space["type"] == "go-to-jail":
         send_to_jail(room, player, "a board space")
     elif space["type"] in ("chance", "chest"):
-        deck = CHANCE if space["type"] == "chance" else CHEST
-        message, value = random.choice(deck)
-        if isinstance(value, str) and value.startswith("advance:"):
-            message = f"Advance to {room['board'][int(value.split(':')[1])]['name']}."
-        add_log(room, f"{player['name']} drew: {message}")
-        if value == "go":
-            player["position"] = 0; player["cash"] += 200
-        elif isinstance(value, str) and value.startswith("advance:"):
-            destination = int(value.split(":")[1])
-            if destination < player["position"]:
-                player["cash"] += 200
-            player["position"] = destination
-            land_on(room, player, dice_total)
-        elif isinstance(value, str) and value.startswith("back:"):
-            player["position"] = (player["position"] - int(value.split(":")[1])) % len(room['board'])
-            land_on(room, player, dice_total)
-        elif isinstance(value, str) and value.startswith("fee:"):
-            transfer_or_bankrupt(room, player, int(value.split(":")[1]), None, "by card")
-        elif value == "jail":
-            send_to_jail(room, player, "a card")
-        elif value == "get_out":
-            player["getOutCards"] = player.get("getOutCards", 0) + 1
-        elif value == "pay_each":
-            for other in alive(room):
-                if other["id"] != player["id"]:
-                    transfer_or_bankrupt(room, player, 50, other, f"to {other['name']} by card")
-                    if room.get("debt"):
-                        break
-        elif isinstance(value, int) and value < 0 and abs(value) < 100:
-            transfer_or_bankrupt(room, player, abs(value), None, "by card")
-        elif isinstance(value, int):
-            player["cash"] += value
-        elif isinstance(value, int) and value < 0:
-            transfer_or_bankrupt(room, player, abs(value), None, "by card")
+        draw_board_card(room, player, position, space["type"], dice_total)
     elif space["type"] == "parking":
         add_log(room, f"{player['name']} took a breather at Free Parking.")
     elif space["type"] == "jail":
         add_log(room, f"{player['name']} is just visiting Jail.")
     elif space["type"] == "go":
         add_log(room, f"{player['name']} landed on GO.")
+
+CARD_RETURN_SECONDS = .48
+TOKEN_STEP_SECONDS = .32
+
+def board_card_deadline(room, revealed_at):
+    seconds = room.get("settings", {}).get("turnSeconds", 0)
+    return revealed_at + seconds if seconds else None
+
+def draw_board_card(room, player, position, deck, dice_total):
+    message, value = random.choice(CHANCE if deck == "chance" else CHEST)
+    if isinstance(value, str) and value.startswith("advance:"):
+        message = f"Advance to {room['board'][int(value.split(':')[1])]['name']}."
+    room["pendingCard"] = {
+        "id": str(uuid.uuid4()), "deck": deck, "playerId": player["id"], "space": position,
+        "description": message, "deadline": board_card_deadline(room, time.time()),
+    }
+    room["_cardEffect"] = {"value": value, "diceTotal": dice_total}
+    room["phase"] = "card"
+    room["turnDeadline"] = None
+    add_log(room, f"{player['name']} drew a {room['board'][position]['name']} card.")
+
+def resolve_board_card(room, now):
+    before = deepcopy({key: value for key, value in room.items() if not key.startswith("_")})
+    card = room.pop("pendingCard")
+    effect = room.pop("_cardEffect")
+    player = player_by_id(room, card["playerId"])
+    value = effect["value"]
+    old_position = player["position"]
+    path = []
+    room["phase"] = "end"
+    add_log(room, f"{player['name']} drew: {card['description']}")
+
+    if value == "go" or (isinstance(value, str) and value.startswith("advance:")):
+        destination = 0 if value == "go" else int(value.split(":")[1])
+        if value == "go" or destination < old_position:
+            player["cash"] += 200
+            add_log(room, f"{player['name']} collected $200 for GO.")
+        path = [(old_position + step) % 40 for step in range(1, (destination - old_position) % 40 + 1)]
+        player["position"] = destination
+        land_on(room, player, effect["diceTotal"])
+    elif isinstance(value, str) and value.startswith("back:"):
+        path = [(old_position - step) % 40 for step in range(1, int(value.split(":")[1]) + 1)]
+        player["position"] = path[-1]
+        land_on(room, player, effect["diceTotal"])
+    elif isinstance(value, str) and value.startswith("fee:"):
+        transfer_or_bankrupt(room, player, int(value.split(":")[1]), None, "by card")
+    elif value == "jail":
+        send_to_jail(room, player, "a card")
+        path = [10] if old_position != 10 else []
+    elif value == "get_out":
+        player["getOutCards"] = player.get("getOutCards", 0) + 1
+    elif value == "pay_each":
+        for other in alive(room):
+            if other["id"] != player["id"]:
+                transfer_or_bankrupt(room, player, 50, other, f"to {other['name']} by card")
+                if room.get("debt"):
+                    break
+    elif isinstance(value, int):
+        if value < 0:
+            transfer_or_bankrupt(room, player, -value, None, "by card")
+        else:
+            player["cash"] += value
+            add_log(room, f"{player['name']} collected ${value} by card.")
+
+    event = {"id": str(uuid.uuid4()), "kind": "card_move" if path else "card_resolved",
+             "playerId": player["id"], "from": old_position, "to": player["position"], "path": path,
+             "space": player["position"], "teleport": value == "jail"}
+    if path:
+        duration = len(path) * TOKEN_STEP_SECONDS + .2
+        event.update(startedAt=now, revealAt=now + duration)
+        room["_beforeRoll"] = before
+        room["_revealAt"] = event["revealAt"]
+        if room["phase"] == "card":
+            room["pendingCard"]["deadline"] = board_card_deadline(room, event["revealAt"])
+    else:
+        duration = 0
+    room["lastEvent"] = event
+    reset_deadline(room, duration)
+
+def tick_board_card(room, now):
+    card = room["pendingCard"]
+    if card.get("closingAt") is not None:
+        if now >= card["closingAt"]:
+            resolve_board_card(room, now)
+            return True
+    elif card["deadline"] is not None and now >= card["deadline"]:
+        card["closingAt"] = now + CARD_RETURN_SECONDS
+        return True
+    return False
 
 AUCTION_SECONDS = 25
 AUCTION_OPENING_BID = 10
@@ -440,6 +497,12 @@ def continue_bank_auctions(room: dict[str, Any]) -> None:
     room.pop("_bankAuctions")
     room["phase"] = queue["phase"]
     room["pendingSpace"] = queue["pendingSpace"]
+    if room["phase"] == "card" and room.get("pendingCard"):
+        card = room["pendingCard"]
+        if card.get("closingAt"):
+            card["closingAt"] = time.time() + CARD_RETURN_SECONDS
+        else:
+            card["deadline"] = board_card_deadline(room, time.time())
     reset_deadline(room)
     if room["turnDeadline"] is not None and queue["timeLeft"] is not None:
         room["turnDeadline"] = time.time() + queue["timeLeft"]
@@ -489,7 +552,8 @@ def quit_game(room: dict[str, Any], player_id: str) -> None:
 
     finish_if_one_left(room)
     if room["status"] == "finished":
-        room.update(auction=None, debt=None, pendingSpace=None)
+        room.update(auction=None, debt=None, pendingSpace=None, pendingCard=None)
+        room.pop("_cardEffect", None)
         room.pop("_bankAuctions", None)
         return
 
@@ -513,6 +577,8 @@ def quit_game(room: dict[str, Any], player_id: str) -> None:
         room["extraRoll"] = False
         room["doublesCount"] = 0
         room["debt"] = None
+        room["pendingCard"] = None
+        room.pop("_cardEffect", None)
         queue.update(phase="roll", pendingSpace=None, timeLeft=None)
         next_player = player_by_id(room, room["currentPlayerId"])
         add_log(room, f"{next_player['name']}'s turn.")
@@ -549,6 +615,15 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
     if action == "quit_game":
         quit_game(room, player_id)
         return
+    if action == "continue_card":
+        require_turn(room, player_id, "card")
+        card = room.get("pendingCard")
+        if not card or card["id"] != packet.get("cardId") or card.get("closingAt"):
+            raise ValueError("That card is already being resolved.")
+        card["closingAt"] = time.time() + CARD_RETURN_SECONDS
+        return
+    if room["phase"] == "card":
+        raise ValueError("Continue the drawn card to finish this move.")
     if action in ("rename", "choose_color", "settings"):
         p = player_by_id(room, player_id)
         if not p or room["status"] != "lobby":
@@ -917,7 +992,7 @@ def account_for_seat(room, player_id):
 
 def reset_deadline(room, extra=0):
     seconds = room.get("settings", {}).get("turnSeconds", 0)
-    room["turnDeadline"] = time.time() + seconds + extra if seconds and room["status"] == "playing" and room["phase"] not in ("debt", "auction") else None
+    room["turnDeadline"] = time.time() + seconds + extra if seconds and room["status"] == "playing" and room["phase"] not in ("debt", "auction", "card") else None
 
 def execute(room, player_id, packet):
     if time.time() < room.get("_revealAt", 0):
@@ -946,11 +1021,13 @@ def execute(room, player_id, packet):
             else:
                 path += [(last + step) % 40 for step in range(1, (event["to"] - last + 40) % 40 + 1)]
         event["path"] = path
-        duration = .82 + len(path) * .32 + .2
+        duration = .82 + len(path) * TOKEN_STEP_SECONDS + .2
         event["startedAt"] = time.time()
         event["revealAt"] = time.time() + duration
         room["_beforeRoll"] = before
         room["_revealAt"] = event["revealAt"]
+        if room["phase"] == "card":
+            room["pendingCard"]["deadline"] = board_card_deadline(room, event["revealAt"])
         if room.get("turnDeadline"):
             room["turnDeadline"] += duration
         accounts.increment(account_for_seat(room, player_id), turnsPlayed=1)
@@ -1071,9 +1148,14 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
     connection_players[websocket] = playerId
     async with lock:
         player_by_id(room, playerId)["connected"] = True
-        if room.pop("_clockPausedAt", None):
+        paused_at = room.pop("_clockPausedAt", None)
+        if paused_at:
             if room["phase"] == "auction" and (auction := room.get("auction")):
                 refresh_auction_clock(auction, time.time())
+            elif room["phase"] == "card" and (card := room.get("pendingCard")):
+                clock = "closingAt" if card.get("closingAt") else "deadline"
+                if card.get(clock) is not None:
+                    card[clock] += max(0, time.time() - paused_at)
             else:
                 reset_deadline(room)
         save_rooms()
@@ -1121,7 +1203,7 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
 
 async def room_clock():
     while True:
-        await asyncio.sleep(1)
+        await asyncio.sleep(.2)
         changed = []
         async with lock:
             now = time.time()
@@ -1135,6 +1217,10 @@ async def room_clock():
                 if room["status"] == "playing" and not any(p.get("connected") for p in alive(room)):
                     if not room.get("_clockPausedAt"):
                         room["_clockPausedAt"] = now
+                        changed.append(code)
+                    continue
+                if room["phase"] == "card" and room.get("pendingCard"):
+                    if tick_board_card(room, now):
                         changed.append(code)
                     continue
                 if room["phase"] == "auction" and room.get("auction"):

@@ -126,9 +126,10 @@ export function Pawn({
   useLayoutEffect(() => {
     const path = JSON.parse(pathText) as number[];
     const elapsed = startedAt ? Date.now() - startedAt * 1000 : 0;
-    const ongoing = elapsed < ROLL_MS + path.length * STEP_MS;
+    const lead = kind === "roll" ? ROLL_MS : 0;
+    const ongoing = elapsed < lead + path.length * STEP_MS;
     if (
-      kind !== "roll" ||
+      (kind !== "roll" && kind !== "card_move") ||
       actor !== player.id ||
       (!ongoing && prior.current === eventId)
     ) {
@@ -150,18 +151,18 @@ export function Pawn({
       setMoving(true);
       setPosition(path[step]);
     };
-    const currentStep = Math.floor((elapsed - ROLL_MS) / STEP_MS);
+    const currentStep = Math.floor((elapsed - lead) / STEP_MS);
     if (currentStep >= 0 && path.length) travel(Math.min(currentStep, path.length - 1));
     else setPosition(origin);
     const timers: number[] = [];
     path.forEach((_, index) => {
       if (index <= currentStep) return;
-      timers.push(window.setTimeout(() => travel(index), ROLL_MS + index * STEP_MS - elapsed));
+      timers.push(window.setTimeout(() => travel(index), lead + index * STEP_MS - elapsed));
     });
     timers.push(window.setTimeout(() => {
       setPosition(player.position);
       setMoving(false);
-    }, Math.max(0, ROLL_MS + path.length * STEP_MS - elapsed)));
+    }, Math.max(0, lead + path.length * STEP_MS - elapsed)));
     return () => timers.forEach(clearTimeout);
   }, [
     eventId,
