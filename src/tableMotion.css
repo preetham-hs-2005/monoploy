@@ -58,7 +58,7 @@
   pointer-events: none;
 }
 .board-moments {
-  inset: 4px;
+  inset: var(--board-padding);
   z-index: 7;
 }
 .tile-moment {
@@ -289,18 +289,4 @@
 @keyframes drawn-card-undim { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .draw-card-layer .draw-card-backdrop { animation-duration: 100ms; }
-}
-
-/* Dock F1 tokens near the inside edge to clear the tile labels. */
-.board[data-board="f1"] .board-pawn {
-  --dock: min(5cqw, 46px);
-  transform: translate(
-    calc(-50% + var(--offset-x) * var(--offset-scale, 1) + var(--inward-x) * var(--dock)),
-    calc(-50% + var(--offset-y) * var(--offset-scale, 1) + var(--inward-y) * var(--dock))
-  );
-}
-@media (prefers-reduced-motion: no-preference) {
-  .board[data-board="f1"] .board-pawn {
-    transition: left 300ms cubic-bezier(.3,.76,.25,1), top 300ms cubic-bezier(.3,.76,.25,1), transform 300ms ease;
-  }
 }

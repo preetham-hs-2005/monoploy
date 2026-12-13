@@ -13,12 +13,28 @@ import {
 } from "./motion";
 import type { GameEvent } from "./motion";
 export type { GameEvent } from "./motion";
-// The corner tracks are wider, giving side properties room for upright labels.
-function trackCenter(track: number) {
-  const units = 9 + END_TRACK * 2;
-  if (track === 1) return (END_TRACK / 2 / units) * 100;
-  if (track === 11) return (1 - END_TRACK / 2 / units) * 100;
-  return ((END_TRACK + track - 2 + 0.5) / units) * 100;
+const trackUnits = 9 + END_TRACK * 2;
+const tokenOffsets = [
+  [0, 0],
+  [.11, .06],
+  [-.11, .06],
+  [-.11, -.06],
+  [.11, -.06],
+];
+
+function trackPosition(track: number, fraction = .5) {
+  const corner = track === 1 || track === 11;
+  const before = track === 1 ? 0 : END_TRACK + track - 2;
+  const share = (before + fraction * (corner ? END_TRACK : 1)) / trackUnits;
+  const gapOffset = track - 1 - share * 10;
+  return `calc(${share * 100}% + ${gapOffset} * var(--board-gap))`;
+}
+
+function tokenLane(track: number, corner: boolean) {
+  const inside = corner ? .62 : .70;
+  if (track === 1) return inside;
+  if (track === 11) return 1 - inside;
+  return .5;
 }
 
 export function Dice({ values, rolling, large = false }: {
@@ -83,7 +99,7 @@ export function TileMoment({ space, color, purchase }: { space: number; color: s
   return (
     <div className={`tile-moment ${purchase ? "tile-moment-purchase" : ""}`} aria-hidden="true" style={{
       "--moment-color": color,
-      left: `${trackCenter(col)}%`, top: `${trackCenter(row)}%`,
+      left: trackPosition(col), top: trackPosition(row),
     } as CSSProperties}>
       <i className="moment-ring" />
       {Array.from({length: purchase ? 12 : 6}, (_, index) => (
@@ -177,28 +193,21 @@ export function Pawn({
   ]);
   if (player.bankrupt) return null;
   const { row, col } = gridPosition(position);
-  const offsets = [
-    [-12, 5],
-    [12, 5],
-    [0, -10],
-    [-12, -16],
-    [12, -16],
-  ];
-  const [dx, dy] = offsets[index % offsets.length];
+  const [along, across] = tokenOffsets[index % tokenOffsets.length];
+  const sideEdge = col === 1 || col === 11;
+  const corner = sideEdge && (row === 1 || row === 11);
+  const xOffset = sideEdge ? across : along;
+  const yOffset = sideEdge ? along : across;
   const color = displayPlayerColor(player.color, index);
   return (
     <div
       className={`board-pawn ${current ? "current-pawn" : ""} ${moving ? "moving-pawn" : ""}`}
       style={
         {
-          left: `${trackCenter(col)}%`,
-          top: `${trackCenter(row)}%`,
+          left: trackPosition(col, tokenLane(col, corner) + xOffset),
+          top: trackPosition(row, tokenLane(row, corner) + yOffset),
           "--pawn-color": color,
-          "--offset-x": `${dx}px`,
-          "--offset-y": `${dy}px`,
           "--token-direction": `${direction}deg`,
-          "--inward-x": col === 1 ? 1 : col === 11 ? -1 : 0,
-          "--inward-y": row === 1 ? 1 : row === 11 ? -1 : 0,
         } as CSSProperties
       }
       title={`${player.name} · space ${position}`}

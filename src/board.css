@@ -277,10 +277,12 @@
   width: 100%;
   aspect-ratio: 1 / 1;
   --tile: auto;
+  --board-padding: 4px;
+  --board-gap: 1.5px;
   grid-template-columns: var(--end-track, 1.55fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.55fr);
   grid-template-rows: var(--end-track, 1.55fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.55fr);
-  padding: 4px;
-  gap: 1.5px;
+  padding: var(--board-padding);
+  gap: var(--board-gap);
   border-radius: 8px;
   background: #a49e8b;
   isolation: isolate;
@@ -854,7 +856,7 @@
 /* Each pawn is a separate layer so it travels across the board instead of disappearing between tiles. */
 .pawn-layer {
   position: absolute;
-  inset: 4px;
+  inset: var(--board-padding);
   pointer-events: none;
   z-index: 8;
 }
@@ -862,10 +864,7 @@
   position: absolute;
   width: clamp(26px, 3.3cqw, 44px);
   height: clamp(36px, 4.4cqw, 59px);
-  transform: translate(
-    calc(-50% + var(--offset-x)),
-    calc(-50% + var(--offset-y))
-  );
+  transform: translate(-50%, -50%);
   transition:
     left 300ms linear,
     top 300ms linear;
@@ -1003,8 +1002,8 @@
     min-width: 475px;
   }
   .board {
-    padding: 2px;
-    gap: 1px;
+    --board-padding: 2px;
+    --board-gap: 1px;
   }
   .tile-content {
     gap: 1px;

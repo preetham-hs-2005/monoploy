@@ -258,13 +258,6 @@ html[data-theme] .tile.active-tile:not(.go-tile) { box-shadow: inset 0 0 0 2px v
 .moving-pawn .token-dot {
   box-shadow: 0 0 17px var(--pawn-color), 0 0 28px color-mix(in srgb, var(--pawn-color) 45%, transparent);
 }
-@media (max-width: 620px) {
-  .board-pawn { --offset-scale: .65; }
-  .board-pawn {
-    transform: translate(calc(-50% + var(--offset-x) * var(--offset-scale)), calc(-50% + var(--offset-y) * var(--offset-scale)));
-  }
-}
-
 @keyframes cash-flash {
   from { color: var(--accent); transform: scale(1.07); }
   to { color: var(--ink); transform: none; }
