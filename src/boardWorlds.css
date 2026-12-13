@@ -44,8 +44,8 @@ html[data-theme] .board[data-board] {
   --go-accent: #efc988;
 }
 .board[data-board="f1"] .go-tile {
-  --go-base: #492330;
-  --go-accent: #ff9a91;
+  --go-base: #f6e4e0;
+  --go-accent: #992d2a;
 }
 .board[data-board="places"] .go-tile {
   --go-base: #faf6eb;
@@ -411,52 +411,6 @@ html[data-theme] .board[data-board="f1"] .center-title span { color: var(--grid-
   object-fit: cover;
   pointer-events: none;
 }
-.starting-gantry {
-  position: absolute;
-  top: 30.4%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 26.2%;
-  aspect-ratio: 1.42;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 1px;
-  padding: 1px;
-  border-block: 1px solid #585353;
-  background: linear-gradient(#484947, #242224 46%, #201d1e);
-  box-shadow: 0 2px 5px #0008;
-}
-.starting-gantry > span {
-  display: grid;
-  justify-items: center;
-  align-content: space-evenly;
-  min-width: 0;
-  border: 1px solid #121213;
-  border-radius: 2px;
-  background: linear-gradient(105deg, #2c2b2c 10%, #1c1b1c 52%, #322e2e);
-}
-.starting-gantry i {
-  width: 66%;
-  aspect-ratio: 1;
-  max-height: 95%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 62%, #382a27, #1b1718 58%, #0c0c0e 75%);
-  box-shadow: 0 0 0 1px #111013;
-}
-.starting-gantry i:nth-child(2) {
-  background: radial-gradient(circle at 50% 62%, #273132, #121a1a 58%, #0b1010 75%);
-}
-.starting-gantry i:nth-child(n + 3) {
-  background: radial-gradient(circle at 48% 64%, #ffe39a, #ff9c60 34%, #f6553e 54%, #911b10 74%);
-  box-shadow: 0 0 0 1px #451513, 0 0 clamp(1px, .5cqw, 5px) #ff352ab8;
-}
-html[data-theme="dark"] .starting-gantry {
-  background: #171616;
-  border-color: #242020;
-}
-html[data-theme="dark"] .starting-gantry > span {
-  background: linear-gradient(105deg, #171516, #0d0c0c 55%, #181617);
-}
 .board[data-board="f1"] .center-dice {
   position: absolute;
   top: 72%;
@@ -605,11 +559,22 @@ html[data-theme] .board .tile[data-space-kind="chest"][data-edge] .special-name 
   outline: 1px solid #593a2160;
 }
 [data-board="f1"] {
-  --piece-face: linear-gradient(145deg, #34373d, #171a1d);
-  --caption-ink: #f5ebd9;
+  --piece-face: #f6f4ef;
+  --caption-ink: #26262d;
+  --pit-edge: #bbb7b3;
+  --pit-lip: #d5d0ca;
+  --signal-wash: 9%;
 }
-[data-board="f1"] .tile.special-tile:not(.go-tile)[data-space-kind] {
-  box-shadow: inset 0 0 0 1px #5c5c5d, inset 0 -2px 0 #0e0f10;
+html[data-theme="dark"] [data-board="f1"] {
+  --piece-face: #22252a;
+  --caption-ink: #f5ebd9;
+  --pit-edge: #5c5c5d;
+  --pit-lip: #0e0f10;
+  --signal-wash: 6%;
+}
+html[data-theme] [data-board="f1"] .tile.special-tile:not(.go-tile)[data-space-kind] {
+  background: color-mix(in srgb, var(--space-accent) var(--signal-wash), var(--piece-face));
+  box-shadow: inset 0 0 0 1px var(--pit-edge), inset 0 -2px 0 var(--pit-lip);
 }
 [data-board="f1"] .tile.special-tile.corner:not(.go-tile) .tile-content {
   border-bottom: 3px solid color-mix(in srgb, var(--space-accent) 75%, #27272b);
@@ -680,8 +645,13 @@ html[data-theme="dark"] .board[data-board="companies"] .tile.special-tile:not(.g
 .board .go-tile .go-mark { white-space: normal; text-wrap: balance; }
 html[data-theme] .board[data-board="f1"] .go-tile {
   background: repeating-conic-gradient(#f7ebd2 0% 25%, #18191a 0% 50%) bottom left / 12px 12px no-repeat,
-    linear-gradient(140deg, #421b1b, #252124 70%);
+    var(--go-base);
+  color: var(--caption-ink);
   border-top: 2px solid #ba4b3f;
+}
+html[data-theme="dark"] .board[data-board="f1"] .go-tile {
+  --go-base: #302123;
+  --go-accent: #ff9a91;
 }
 html[data-theme] .board[data-board="places"] .go-tile {
   background: var(--go-base);
@@ -717,13 +687,13 @@ html[data-theme="dark"] .board[data-board="places"] .go-tile {
 .draw-card-layer[data-board="companies"] h2 { font-family: Georgia, serif; }
 .draw-card-layer[data-board="companies"] #draw-card-instruction { color: #53685c; }
 .draw-card-layer[data-board="f1"] .draw-card {
-  border: 2px solid #72767b;
+  border: 2px solid var(--pit-edge);
   border-left: 6px solid var(--deck-color);
-  background: #181b1e;
-  color: #f7ecdc;
+  background: var(--piece-face);
+  color: var(--caption-ink);
 }
 .draw-card-layer[data-board="f1"] .draw-card h2 { font-style: italic; }
-.draw-card-layer[data-board="f1"] #draw-card-instruction { color: #dbbf9e; }
+.draw-card-layer[data-board="f1"] #draw-card-instruction { color: var(--muted); }
 .draw-card-layer[data-board="places"] .draw-card,
 .space-preview[data-board="places"] {
   color: var(--map-foreground);

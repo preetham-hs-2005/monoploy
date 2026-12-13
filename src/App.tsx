@@ -1402,11 +1402,8 @@ function App() {
                   ) : (
                     <div className="edition-console">
                       {theme.id === "f1" && (
-                        <>
-                          <img className="f1-straight" src={dark ? f1StraightNight : f1StraightDay}
-                            alt="" draggable={false} />
-                          <StartingGantry />
-                        </>
+                        <img className="f1-straight" src={dark ? f1StraightNight : f1StraightDay}
+                          alt="" draggable={false} />
                       )}
                       <div className="center-title">
                         MONOPOLY<span>{theme.id === "companies" ? "Company Exchange" : theme.title}</span>
@@ -1802,18 +1799,6 @@ function BoardTile({
         />
       )}
     </button>
-  );
-}
-
-function StartingGantry() {
-  return (
-    <div className="starting-gantry" aria-hidden="true">
-      {[1, 2, 3, 4, 5].map((column) => (
-        <span key={column}>
-          <i /><i /><i /><i />
-        </span>
-      ))}
-    </div>
   );
 }
 
