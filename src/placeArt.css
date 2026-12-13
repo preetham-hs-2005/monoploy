@@ -1,0 +1,92 @@
+.tile[data-landmark] {
+  --landmark-caption: color-mix(in srgb, var(--tile-base) 94%, var(--tile-color));
+}
+.tile-landmark,
+.deed-landmark-photo {
+  isolation: isolate;
+  overflow: hidden;
+}
+.tile-landmark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tile-landmark img,
+.deed-landmark-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(1.03) saturate(.86);
+}
+.tile-landmark::after,
+.deed-landmark-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tile-landmark::after {
+  background: linear-gradient(to bottom, transparent 25%,
+    color-mix(in srgb, var(--landmark-caption) 60%, transparent) 60%, var(--landmark-caption) 91%);
+}
+.tile[data-landmark] :is(.tile-band, .ownership-strip) {
+  z-index: 1;
+}
+.tile[data-landmark] .tile-content {
+  justify-content: flex-end;
+  gap: 1px;
+}
+.tile[data-landmark] .tile-name {
+  font-weight: 800;
+}
+.tile[data-landmark] .tile-meta {
+  flex-shrink: 0;
+  line-height: 1;
+}
+html[data-theme="dark"] :is(.tile-landmark, .deed-landmark-photo) img {
+  filter: brightness(.70) contrast(1.14) saturate(.72);
+}
+html[data-theme="dark"] .tile-landmark::after {
+  background:
+    linear-gradient(to bottom, #081d4a70, #12345721 48%, transparent 70%),
+    linear-gradient(to bottom, transparent 23%,
+      color-mix(in srgb, var(--landmark-caption) 62%, transparent) 59%, var(--landmark-caption) 92%);
+}
+.deed-landmark {
+  margin: 0;
+}
+.deed-landmark-photo {
+  height: clamp(118px, 25vh, 188px);
+  position: relative;
+  border-radius: 6px;
+  background: var(--surface-alt);
+}
+html[data-theme="dark"] .deed-landmark-photo::after {
+  background: linear-gradient(160deg, #193f6d52, #14112615 70%);
+}
+.deed-landmark figcaption {
+  display: grid;
+  gap: 2px;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.3;
+}
+.deed-landmark strong {
+  font-size: 12px;
+  color: var(--ink);
+}
+.deed-landmark a {
+  color: inherit;
+  text-underline-offset: 2px;
+}
+@container (max-width: 420px) {
+  .tile[data-landmark] .tile-name {
+    font-size: clamp(6px, 1.62cqw, 8px);
+    overflow-wrap: anywhere;
+  }
+  .tile[data-landmark] .tile-content small {
+    font-size: 6px;
+  }
+}

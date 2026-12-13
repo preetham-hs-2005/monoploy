@@ -16,11 +16,13 @@ import {
 import { GameLog } from "./GameLog";
 import { DrawnCard } from "./DrawnCard";
 import { CircuitOutline } from "./CircuitOutline";
+import { LANDMARKS } from "./landmarks";
 import "./experience.css";
 import "./App.css";
 import "./board.css";
 import "./tableTheme.css";
 import "./tableMotion.css";
+import "./placeArt.css";
 import { Dice, Pawn, TileMoment } from "./gameMotion";
 import { playTableSound, setTableSound, unlockTableSound } from "./tableSounds";
 import {
@@ -1655,6 +1657,7 @@ function BoardTile({
   const hotel = buildings === 5;
   const logo = theme === "companies" && property ? COMPANY_LOGOS[space.name] : undefined;
   const circuit = theme === "f1" && space.type === "company";
+  const landmark = theme === "places" && space.type === "company" ? LANDMARKS[space.name] : undefined;
   const mark = space.icon || "✦";
   const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
   const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
@@ -1674,11 +1677,18 @@ function BoardTile({
       data-development={buildings > 0 ? buildings : undefined}
       data-company-logo={logo ? logo[0] : undefined}
       data-circuit={circuit || undefined}
+      data-landmark={landmark ? true : undefined}
       onClick={onSelect}
-      title={owner ? `${space.name} · ${owner.name}` : space.name}
+      title={[space.name, landmark?.landmark, owner?.name].filter(Boolean).join(" · ")}
       aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
+      {landmark && (
+        <span className="tile-landmark" aria-hidden="true">
+          <img src={`${import.meta.env.BASE_URL}landmarks/${landmark.asset}`} alt="" decoding="async"
+            style={{ objectPosition: landmark.focus }} />
+        </span>
+      )}
       {space.type === "company" && (
         <div className="tile-band" aria-hidden="true">
           {buildings > 0 && (
@@ -1718,7 +1728,7 @@ function BoardTile({
           </b>
           {property && (
             <div className="tile-meta">
-              {!logo && !circuit && <span className="tile-mark" aria-hidden="true">{mark}</span>}
+              {!logo && !circuit && !landmark && <span className="tile-mark" aria-hidden="true">{mark}</span>}
               {space.price != null && <small>{money(space.price)}</small>}
             </div>
           )}

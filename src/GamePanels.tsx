@@ -4,6 +4,7 @@ import { GROUP_COLORS } from "./types";
 import type { Player, Room, Trade, TradeAction } from "./types";
 import { displayPlayerColor } from "./motion";
 import { CircuitOutline } from "./CircuitOutline";
+import { LANDMARKS } from "./landmarks";
 export function Modal({
   title,
   onClose,
@@ -472,6 +473,7 @@ export function DeedCard({
   onTrade: () => void;
 }) {
   const space = room.board![index];
+  const landmark = room.theme === "places" && space.type === "company" ? LANDMARKS[space.name] : undefined;
   const owner = room.players.find((p) => p.id === room.owned?.[String(index)]);
   const level = room.buildings?.[String(index)] || 0;
   const mortgaged = room.mortgaged?.includes(index);
@@ -514,6 +516,24 @@ export function DeedCard({
           </div>
           <div className="deed-body">
             {room.theme === "f1" && space.type === "company" && <CircuitOutline name={space.name} detail />}
+            {landmark && (
+              <figure className="deed-landmark">
+                <div className="deed-landmark-photo">
+                  <img src={`${import.meta.env.BASE_URL}landmarks/${landmark.asset}`}
+                    alt={landmark.landmark} style={{ objectPosition: landmark.focus }} />
+                </div>
+                <figcaption>
+                  <strong>{landmark.landmark}</strong>
+                  <div>
+                    Photo by <a href={landmark.source} target="_blank" rel="noreferrer">{landmark.author}</a>
+                    {" · "}
+                    {landmark.licenseUrl
+                      ? <a href={landmark.licenseUrl} target="_blank" rel="noreferrer">{landmark.license}</a>
+                      : landmark.license}
+                  </div>
+                </figcaption>
+              </figure>
+            )}
             <div className="deed-owner">
               <div><span>Owner</span><strong>{owner ? `${owner.name}` : "Bank · Unowned"}</strong></div>
               {owner && <span className="deed-state">{state}</span>}
