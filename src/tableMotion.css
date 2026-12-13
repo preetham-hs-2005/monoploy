@@ -5,7 +5,7 @@
   height: var(--die-size);
 }
 .physical-dice.large-dice {
-  --die-size: clamp(28px, 7.25cqw, 64px);
+  --die-size: clamp(36px, 8cqw, 68px);
 }
 .dice-canvas {
   position: absolute;
@@ -293,7 +293,7 @@
 
 /* Dock F1 tokens near the inside edge to clear the tile labels. */
 .board[data-board="f1"] .board-pawn {
-  --dock: 8cqw;
+  --dock: min(6.45cqw, 56px);
   transform: translate(
     calc(-50% + var(--offset-x) * var(--offset-scale, 1) + var(--inward-x) * var(--dock)),
     calc(-50% + var(--offset-y) * var(--offset-scale, 1) + var(--inward-y) * var(--dock))

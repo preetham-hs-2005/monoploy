@@ -277,8 +277,8 @@
   width: 100%;
   aspect-ratio: 1 / 1;
   --tile: auto;
-  grid-template-columns: var(--end-track, 3.25fr) repeat(9, minmax(0, 1fr)) var(--end-track, 3.25fr);
-  grid-template-rows: var(--end-track, 3.25fr) repeat(9, minmax(0, 1fr)) var(--end-track, 3.25fr);
+  grid-template-columns: var(--end-track, 1.95fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.95fr);
+  grid-template-rows: var(--end-track, 1.95fr) repeat(9, minmax(0, 1fr)) var(--end-track, 1.95fr);
   padding: 4px;
   gap: 2px;
   border-radius: 8px;
@@ -440,8 +440,6 @@
   );
 }
 .board-center {
-  min-width: 0;
-  min-height: 0;
   padding: clamp(6px, 2cqw, 20px);
   background: radial-gradient(ellipse at center, #faf8ef, #eee9db);
   border: 1px solid #e6decc;
@@ -644,8 +642,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(4px, 1.25cqw, 10px);
-  margin: clamp(5px, 1.6cqw, 16px) 0 0;
+  gap: 10px;
+  margin: 20px 0 0;
 }
 .center-dice > span {
   font: 11px "DM Mono", monospace;
@@ -1017,6 +1015,10 @@
   .center-title {
     font-size: clamp(22px, 5.7cqw, 44px);
   }
+  .center-dice {
+    gap: 7px;
+    margin-top: 12px;
+  }
   .center-roll {
     min-height: 35px;
     height: auto;
@@ -1049,24 +1051,7 @@
   }
 }
 
-@container (max-width: 440px) {
-  .board-center .center-title {
-    font-size: clamp(16px, 5.2cqw, 25px);
-    margin-top: 0;
-  }
-  .board-center .center-title span {
-    margin-top: 5px;
-  }
-  .auction-panel {
-    gap: 4px;
-    padding: 7px;
-  }
-  .auction-current strong {
-    font-size: clamp(22px, 8cqw, 34px);
-  }
-}
-
-/* Keep F1 labels readable on the board edges. */
+/* Keep the F1 labels readable on both the tall and shallow sides of the board. */
 .board[data-board="f1"] .tile-content {
   gap: clamp(1px, .29cqw, 2px);
   padding:

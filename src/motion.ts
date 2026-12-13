@@ -25,7 +25,7 @@ export function displayPlayerColor(color?: string, index = 0) {
 
 export const ROLL_MS = 820;
 export const STEP_MS = 320;
-export const END_TRACK = 3.25;
+export const END_TRACK = 1.95;
 
 export function movementLead(event: Pick<GameEvent, "kind" | "startedAt" | "movementAt">) {
   if (event.kind !== "roll") return 0;
