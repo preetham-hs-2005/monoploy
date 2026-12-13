@@ -79,7 +79,7 @@ const COMPANY_LOGOS: Record<string, readonly [slug: string, color?: string]> = {
   Apple: ["apple"],
   Microsoft: ["microsoft"],
   Anthropic: ["anthropic"],
-  "Google DeepMind": ["deepmind", "#4285f4"],
+  Meta: ["meta", "#0866ff"],
   OpenAI: ["openai"],
   AMD: ["amd", "#ed1c24"],
   NVIDIA: ["nvidia", "#76b900"],
@@ -1654,7 +1654,7 @@ function BoardTile({
   const hotel = buildings === 5;
   const logo = theme === "companies" && property ? COMPANY_LOGOS[space.name] : undefined;
   const mark = space.icon || "✦";
-  const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : logo?.[0] === "deepmind" ? "DeepMind" : space.name;
+  const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
   const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
   return (
     <button

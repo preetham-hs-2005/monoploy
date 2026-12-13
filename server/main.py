@@ -78,7 +78,7 @@ BOARD: list[dict[str, Any]] = [
     {"name": "Microsoft", "type": "company", "group": "yellow", "price": 280, "color": COLORS["yellow"]},
     {"name": "Go To Jail", "type": "go-to-jail", "icon": "↘"},
     {"name": "Anthropic", "type": "company", "group": "green", "price": 300, "color": COLORS["green"]},
-    {"name": "Google DeepMind", "type": "company", "group": "green", "price": 300, "color": COLORS["green"]},
+    {"name": "Meta", "type": "company", "group": "green", "price": 300, "color": COLORS["green"]},
     {"name": "Community Chest", "type": "chest", "icon": "▣"},
     {"name": "OpenAI", "type": "company", "group": "green", "price": 320, "color": COLORS["green"]},
     {"name": "Maersk", "type": "railroad", "price": 200, "icon": "M"},
@@ -113,23 +113,22 @@ CHEST = [
 def load_rooms() -> dict[str, dict[str, Any]]:
     if db is not None:
         saved = {doc.id: doc.to_dict() for doc in db.collection("monopoly_rooms").stream()}
-        for room in saved.values():
-            for index, player in enumerate(room.get("players", [])):
-                player["connected"] = False
-                player.setdefault("color", PAWN_COLORS[index % len(PAWN_COLORS)])
-        return saved
-    if not DATA_FILE.exists():
-        return {}
-    try:
-        saved = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-        for room in saved.values():
-            for index, player in enumerate(room.get("players", [])):
-                player["connected"] = False
-                player.setdefault("color", PAWN_COLORS[index % len(PAWN_COLORS)])
+    else:
+        try:
+            saved = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            return {}
+
+    for room in saved.values():
+        board = room.get("board", [])
+        if len(board) > 32 and board[32]["name"] == "Google DeepMind":
+            board[32]["name"] = BOARD[32]["name"]
+        for index, player in enumerate(room.get("players", [])):
+            player["connected"] = False
+            player.setdefault("color", PAWN_COLORS[index % len(PAWN_COLORS)])
+            if db is None:
                 player["properties"] = [int(position) for position, owner in room.get("owned", {}).items() if owner == player["id"]]
-        return saved
-    except (json.JSONDecodeError, OSError):
-        return {}
+    return saved
 
 rooms: dict[str, dict[str, Any]] = load_rooms()
 connections: dict[str, set[WebSocket]] = {}
