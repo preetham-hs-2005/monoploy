@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { GROUP_COLORS } from "./types";
 import type { Player, Room, Trade, TradeAction } from "./types";
 import { displayPlayerColor } from "./motion";
+import { CircuitOutline } from "./CircuitOutline";
 export function Modal({
   title,
   onClose,
@@ -512,6 +513,7 @@ export function DeedCard({
             <div><span>List price</span><strong>{cashLabel(price)}</strong></div>
           </div>
           <div className="deed-body">
+            {room.theme === "f1" && space.type === "company" && <CircuitOutline name={space.name} detail />}
             <div className="deed-owner">
               <div><span>Owner</span><strong>{owner ? `${owner.name}` : "Bank · Unowned"}</strong></div>
               {owner && <span className="deed-state">{state}</span>}

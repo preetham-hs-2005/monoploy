@@ -50,6 +50,8 @@ Once the API service and project access are ready, set `VITE_WS_URL` in `.env.pr
 
 The rules reference selected for this implementation is Hasbro's Classic Monopoly instructions. See [Hasbro Classic Monopoly instructions](https://instructions.hasbro.com/en-in/instruction/monopoly-game). This project is an independent fan-made prototype and is not affiliated with or endorsed by Hasbro or the named companies.
 
+F1 circuit artwork by [julesr0y](https://github.com/julesr0y/f1-circuits-svg), sourced via [F1DB](https://github.com/f1db/f1-circuits-svg) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The source paths use tighter view boxes and theme-aware strokes in the game.
+
 ## Verification
 
 ```sh

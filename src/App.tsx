@@ -15,6 +15,7 @@ import {
 } from "./GamePanels";
 import { GameLog } from "./GameLog";
 import { DrawnCard } from "./DrawnCard";
+import { CircuitOutline } from "./CircuitOutline";
 import "./experience.css";
 import "./App.css";
 import "./board.css";
@@ -1653,6 +1654,7 @@ function BoardTile({
   const property = ["company", "railroad", "utility"].includes(space.type);
   const hotel = buildings === 5;
   const logo = theme === "companies" && property ? COMPANY_LOGOS[space.name] : undefined;
+  const circuit = theme === "f1" && space.type === "company";
   const mark = space.icon || "✦";
   const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
   const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
@@ -1671,6 +1673,7 @@ function BoardTile({
       data-space={index}
       data-development={buildings > 0 ? buildings : undefined}
       data-company-logo={logo ? logo[0] : undefined}
+      data-circuit={circuit || undefined}
       onClick={onSelect}
       title={owner ? `${space.name} · ${owner.name}` : space.name}
       aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
@@ -1703,6 +1706,7 @@ function BoardTile({
               <use href={`${import.meta.env.BASE_URL}company-logos.svg#${logo[0]}`} width="100%" height="100%" />
             </svg>
           )}
+          {circuit && <CircuitOutline name={space.name} />}
           {!property && <span className="special-icon" aria-hidden="true">{mark}</span>}
           <b className={property ? "tile-name" : "special-name"}>
             {shortLabel ? (
@@ -1714,7 +1718,7 @@ function BoardTile({
           </b>
           {property && (
             <div className="tile-meta">
-              {!logo && <span className="tile-mark" aria-hidden="true">{mark}</span>}
+              {!logo && !circuit && <span className="tile-mark" aria-hidden="true">{mark}</span>}
               {space.price != null && <small>{money(space.price)}</small>}
             </div>
           )}
