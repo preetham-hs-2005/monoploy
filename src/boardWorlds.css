@@ -364,11 +364,6 @@ html[data-theme] .board[data-board="companies"] .center-roll {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  background:
-    linear-gradient(transparent 77%, var(--exchange-rule) 77% calc(77% + 1px), transparent calc(77% + 1px)) left / 34% 100% no-repeat,
-    linear-gradient(transparent 77%, var(--exchange-rule) 77% calc(77% + 1px), transparent calc(77% + 1px)) right / 34% 100% no-repeat,
-    linear-gradient(var(--exchange-rule), var(--exchange-rule)) bottom left / 34% 1px no-repeat,
-    linear-gradient(var(--exchange-rule), var(--exchange-rule)) bottom right / 34% 1px no-repeat;
   pointer-events: none;
 }
 .exchange-candle {
@@ -382,35 +377,19 @@ html[data-theme] .board[data-board="companies"] .center-roll {
   transform: translateX(-50%);
   background: currentColor;
 }
-.exchange-candle i:first-child {
+.exchange-wick {
   top: var(--wick-top);
   height: var(--wick-height);
   width: 1px;
   opacity: .75;
 }
-.exchange-candle i:nth-child(2) {
+.exchange-candle-body {
   top: var(--body-top);
   height: var(--body-height);
   width: 58%;
   min-height: 2px;
   border-radius: 1px;
   opacity: .8;
-}
-.exchange-candle i:last-child {
-  bottom: 0;
-  height: var(--volume-height);
-  width: 64%;
-  border-radius: 2px 2px 0 0;
-  opacity: .32;
-}
-.exchange-candle:nth-child(n + 9):nth-last-child(n + 9) i:last-child {
-  visibility: hidden;
-}
-@container (max-width: 400px) {
-  .exchange-chart { background-size: 23% 100%, 23% 100%, 23% 1px, 23% 1px; }
-  .exchange-candle:nth-child(n + 7):nth-last-child(n + 7) i:last-child {
-    visibility: hidden;
-  }
 }
 
 html[data-theme] .board[data-board="f1"] .center-title {
