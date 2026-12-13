@@ -192,7 +192,10 @@ def safe_room(code: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="That table could not be found.")
     return room
 
-def add_log(room: dict[str, Any], message: str) -> None:
+def add_log(room: dict[str, Any], message: str, trade_id: str | None = None) -> None:
+    if trade_id or "logTradeIds" in room:
+        trade_ids = room.setdefault("logTradeIds", [None] * len(room["log"]))
+        room["logTradeIds"] = (trade_ids + [trade_id])[-40:]
     room["log"].append(message)
     room["log"] = room["log"][-40:]
     room["lastAction"] = message
@@ -217,7 +220,7 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
     result = {key: value for key, value in room.items() if not key.startswith("_")}
     if time.time() < room.get("_revealAt", 0):
         before = room["_beforeRoll"]
-        for key in ("log", "lastAction", "owned", "buildings", "mortgaged"):
+        for key in ("log", "logTradeIds", "lastAction", "owned", "buildings", "mortgaged"):
             result[key] = before.get(key)
         result["phase"] = "moving"
         result["lastAction"] = f"{player_by_id(room, room['lastEvent']['playerId'])['name']} is moving…"
@@ -230,10 +233,14 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
         if index in PROPERTY_INFO else space
         for index, space in enumerate(room["board"])
     ]
+    def visible_trade(trade):
+        if trade.get("shared", True) or viewer_id in (trade["fromId"], trade["toId"]):
+            return trade
+        return {**{key: trade[key] for key in ("id", "fromId", "toId", "status") if key in trade}, "private": True}
+
     trade = room.get("pendingTrade")
-    if trade and not trade.get("shared", True) and viewer_id not in (trade["fromId"], trade["toId"]):
-        result["pendingTrade"] = {"fromId": trade["fromId"], "toId": trade["toId"], "private": True}
-    result["deals"] = [deal if deal.get("shared", True) or viewer_id in (deal["fromId"], deal["toId"]) else {"fromId": deal["fromId"], "toId": deal["toId"], "private": True, "status": deal.get("status")} for deal in room.get("deals", [])]
+    result["pendingTrade"] = visible_trade(trade) if trade else None
+    result["deals"] = [visible_trade(deal) for deal in room.get("deals", [])]
     return result
 
 def player_by_id(room: dict[str, Any], player_id: str) -> dict[str, Any] | None:
@@ -454,6 +461,17 @@ def expire_auction(room: dict[str, Any], now: float) -> bool:
     settle_auction(room)
     return True
 
+def finish_trade(room: dict[str, Any], trade: dict[str, Any], status: str, message: str) -> None:
+    room.setdefault("deals", []).append({**trade, "status": status, "turn": room["turn"]})
+    room["deals"] = room["deals"][-20:]
+    room["pendingTrade"] = None
+    add_log(room, message, trade.get("id"))
+
+def cancel_trade_for_departure(room: dict[str, Any], player: dict[str, Any]) -> None:
+    trade = room.get("pendingTrade")
+    if trade and player["id"] in (trade["fromId"], trade["toId"]):
+        finish_trade(room, trade, "canceled", f"The pending trade involving {player['name']} was canceled.")
+
 def quit_game(room: dict[str, Any], player_id: str) -> None:
     player = player_by_id(room, player_id)
     if room["status"] != "playing" or not player or player.get("bankrupt"):
@@ -467,10 +485,7 @@ def quit_game(room: dict[str, Any], player_id: str) -> None:
     player.update(cash=0, properties=[], getOutCards=0, bankrupt=True, quit=True, jailed=False, jailTurns=0)
     add_log(room, f"{player['name']} quit. Their assets returned to the Bank.")
 
-    trade = room.get("pendingTrade")
-    if trade and player_id in (trade["fromId"], trade["toId"]):
-        room["pendingTrade"] = None
-        add_log(room, f"The pending trade involving {player['name']} was canceled.")
+    cancel_trade_for_departure(room, player)
 
     finish_if_one_left(room)
     if room["status"] == "finished":
@@ -558,12 +573,6 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             for player in room["players"]: player["cash"] = cash
             add_log(room, f"Host set starting cash to ${cash} and the turn timer to {str(seconds) + ' seconds' if seconds else 'unlimited'}.")
         return
-    if action == "cancel_trade":
-        trade = room.get("pendingTrade")
-        if not trade or trade["fromId"] != player_id: raise ValueError("There is no offer for you to withdraw.")
-        room["pendingTrade"] = None
-        add_log(room, "The trade offer was withdrawn.")
-        return
     if action == "choose_theme":
         if player_id != room["hostId"] or room["status"] != "lobby":
             raise ValueError("Only the host can choose the board before the game starts.")
@@ -612,6 +621,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         p["cash"] = 0; p["properties"] = []; p["bankrupt"] = True
         room["debt"] = None
         add_log(room, f"{p['name']} went bankrupt.")
+        cancel_trade_for_departure(room, p)
         finish_if_one_left(room)
         if room["status"] != "finished":
             nxt = next_alive(room, player_id)
@@ -622,9 +632,15 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         p = player_by_id(room, player_id)
         if not p or p.get("bankrupt") or room.get("status") != "playing" or room.get("phase") not in ("roll", "end", "debt"):
             raise ValueError("Make a trade between rolls or after the current move is resolved.")
-        if room.get("pendingTrade"):
-            raise ValueError("Resolve the open trade offer first.")
+        pending = room.get("pendingTrade")
+        counter = "counterTradeId" in packet
         target_id = str(packet.get("targetId", ""))
+        if counter:
+            if (not pending or pending.get("id") != packet["counterTradeId"] or
+                    pending["toId"] != player_id or pending["fromId"] != target_id):
+                raise ValueError("This trade offer is no longer open to a counteroffer.")
+        elif pending:
+            raise ValueError("Resolve the open trade offer first.")
         target = player_by_id(room, target_id)
         if not target or target.get("bankrupt") or target_id == player_id:
             raise ValueError("Choose another active player.")
@@ -648,21 +664,34 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             raise ValueError("Sell buildings before trading a company.")
         if any(i in mortgaged for i in offer_properties + request_properties):
             raise ValueError("Unmortgage a company before trading it.")
-        room["pendingTrade"] = {"fromId": player_id, "toId": target_id, "offerCash": offer_cash, "requestCash": request_cash, "offerProperties": offer_properties, "requestProperties": request_properties, "shared": bool(packet.get("shared", True))}
-        add_log(room, f"{p['name']} offered a trade to {target['name']}.")
+        trade = {
+            "id": str(uuid.uuid4()), "fromId": player_id, "toId": target_id,
+            "offerCash": offer_cash, "requestCash": request_cash,
+            "offerProperties": offer_properties, "requestProperties": request_properties,
+            "shared": True,
+        }
+        if counter:
+            finish_trade(room, pending, "countered", f"{p['name']} countered {target['name']}'s trade offer.")
+        room["pendingTrade"] = trade
+        add_log(room, f"{p['name']} offered a trade to {target['name']}.", trade["id"])
         return
-    if action in ("accept_trade", "reject_trade"):
+    if action in ("accept_trade", "reject_trade", "cancel_trade"):
         trade = room.get("pendingTrade")
-        if not trade or trade.get("toId") != player_id:
-            raise ValueError("There is no trade offer for you.")
-        target = player_by_id(room, player_id)
+        if room["status"] != "playing" or not trade or trade.get("id") != packet.get("tradeId"):
+            raise ValueError("This trade offer is no longer open.")
+        target = player_by_id(room, trade["toId"])
         trader = player_by_id(room, trade["fromId"])
         if not target or not trader or target.get("bankrupt") or trader.get("bankrupt"):
-            room["pendingTrade"] = None
             raise ValueError("A player in this trade is no longer active.")
+        if action == "cancel_trade":
+            if player_id != trade["fromId"]:
+                raise ValueError("Only the sender can withdraw this offer.")
+            finish_trade(room, trade, "withdrawn", f"{trader['name']} withdrew their trade offer to {target['name']}.")
+            return
+        if player_id != trade["toId"]:
+            raise ValueError("Only the recipient can respond to this offer.")
         if action == "reject_trade":
-            room["pendingTrade"] = None
-            add_log(room, f"{target['name']} declined {trader['name']}'s trade.")
+            finish_trade(room, trade, "rejected", f"{target['name']} declined {trader['name']}'s trade.")
             return
         if room["phase"] == "auction":
             raise ValueError("Wait for the auction to finish before accepting a trade.")
@@ -683,10 +712,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         for position in trade["requestProperties"]:
             room["owned"][str(position)] = trader["id"]
             target["properties"].remove(position); trader["properties"].append(position)
-        room.setdefault("deals", []).append({**trade, "status": "accepted", "turn": room["turn"]})
-        room["deals"] = room["deals"][-20:]
-        room["pendingTrade"] = None
-        add_log(room, f"{trader['name']} and {target['name']} completed a trade.")
+        finish_trade(room, trade, "accepted", f"{trader['name']} and {target['name']} completed a trade.")
         return
     if action == "start":
         if player_id != room["hostId"] or room["status"] != "lobby":

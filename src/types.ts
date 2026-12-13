@@ -26,16 +26,18 @@ export type Player = {
   bankrupt?: boolean;
   quit?: boolean;
 };
+export type TradeStatus = "accepted" | "rejected" | "withdrawn" | "canceled" | "countered";
+export type TradeAction = "accept_trade" | "reject_trade" | "cancel_trade" | "counter";
 export type Trade = {
+  id?: string;
   fromId: string;
   toId: string;
   offerCash: number;
   requestCash: number;
   offerProperties: number[];
   requestProperties: number[];
-  shared?: boolean;
   private?: boolean;
-  status?: string;
+  status?: TradeStatus;
 };
 export type Debt = {
   payerId: string;
@@ -120,6 +122,7 @@ export type Room = {
   pendingTrade?: Trade | null;
   debt?: Debt | null;
   log: string[];
+  logTradeIds?: (string | null)[] | null;
   owned?: Record<string, string>;
   buildings?: Record<string, number>;
   mortgaged?: number[];

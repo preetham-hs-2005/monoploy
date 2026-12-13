@@ -11,6 +11,8 @@ import {
   Portfolio,
   TradeBuilder,
   TradeSummary,
+  LiveTradeOffer,
+  tradeStatusLabel,
 } from "./GamePanels";
 import { GameLog } from "./GameLog";
 import "./experience.css";
@@ -30,7 +32,7 @@ import {
 import type { GameEvent } from "./gameMotion";
 
 import { THEMES, GROUP_COLORS } from "./types";
-import type { Room, Player, Space, Profile, ThemeId } from "./types";
+import type { Room, Player, Space, Profile, ThemeId, Trade, TradeAction } from "./types";
 
 const API =
   import.meta.env.VITE_API_URL ||
@@ -112,6 +114,7 @@ function App() {
   const [portfolioId, setPortfolioId] = useState<string | null>(null);
   const [tradeModal, setTradeModal] = useState(false);
   const [tradePartner, setTradePartner] = useState("");
+  const [tradeCounter, setTradeCounter] = useState<Trade | null>(null);
   const [dealsOpen, setDealsOpen] = useState(false);
   const [connected, setConnected] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -240,14 +243,14 @@ function App() {
         motionTimers.current.push(window.setTimeout(() => setLanding(null), remaining + 980));
       }
     }
-    if (event.kind === "propose_trade") setTradeModal(false);
+    if (event.kind === "propose_trade" && event.playerId === selfId) setTradeModal(false);
     if (event.kind === "buy") {
       setPurchase(event);
       playTableSound("purchase");
       clearTimeout(purchaseTimer.current);
       purchaseTimer.current = window.setTimeout(() => setPurchase(null), 2850);
     }
-  }, []);
+  }, [selfId]);
   useEffect(() => () => {
     motionTimers.current.forEach(clearTimeout);
     clearTimeout(purchaseTimer.current);
@@ -609,11 +612,17 @@ function App() {
     void run();
   }, [authReady, accountUid, roomCode, seatKey, acceptRoom]);
 
-  const openTrade = (target = "") => {
+  const openTrade = (target = "", counter: Trade | null = null) => {
     setTradePartner(target);
+    setTradeCounter(counter);
+    setDealsOpen(false);
     setTradeModal(true);
     setPortfolioId(null);
     setSelectedSpace(null);
+  };
+  const actOnTrade = (action: TradeAction, trade: Trade) => {
+    if (action === "counter") openTrade(trade.fromId, trade);
+    else send(action, { tradeId: trade.id });
   };
   const globalControls = (
     <div className="global-controls">
@@ -675,6 +684,7 @@ function App() {
           room={room}
           selfId={playerId}
           targetId={tradePartner}
+          counter={tradeCounter}
           onClose={() => setTradeModal(false)}
           serverError={error}
           onSend={(values) => send("propose_trade", values)}
@@ -689,18 +699,19 @@ function App() {
           {room.pendingTrade && (
             <>
               <h3>Current offer</h3>
-              <TradeSummary trade={room.pendingTrade} room={room} />
+              <LiveTradeOffer trade={room.pendingTrade} room={room} selfId={playerId}
+                locked={!connected || motionBusy || room.phase === "moving"} onAction={actOnTrade} />
             </>
           )}
           {!room.deals?.length && (
-            <p className="muted">Accepted trades will appear here.</p>
+            <p className="muted">Trade outcomes will appear here.</p>
           )}
           {room.deals
             ?.slice()
             .reverse()
             .map((deal, i) => (
-              <section className="deal-history" key={i}>
-                <span>Accepted trade</span>
+              <section className="deal-history" key={deal.id || i}>
+                <span>{deal.status ? tradeStatusLabel[deal.status] : "Trade"}</span>
                 <TradeSummary trade={deal} room={room} />
               </section>
             ))}
@@ -1504,23 +1515,6 @@ function App() {
                   DECLARE BANKRUPTCY
                 </button>
               </div>
-            ) : room.pendingTrade?.toId === playerId ? (
-              <div className="trade-response">
-                <span className="section-kicker">TRADE OFFER FOR YOU</span>
-                <TradeSummary trade={room.pendingTrade} room={room} />
-                <button className="primary-button trade-accept" onClick={() => send("accept_trade")}>
-                  Accept offer
-                </button>
-                <button className="secondary-action" onClick={() => send("reject_trade")}>Decline</button>
-                <button className="secondary-action"
-                  onClick={() => {
-                    send("reject_trade");
-                    openTrade(room.pendingTrade!.fromId);
-                  }}
-                >
-                  Decline & make a counteroffer
-                </button>
-              </div>
             ) : room.phase === "buy" && room.currentPlayerId === playerId ? (
               <>
                 <div className="action-company">
@@ -1573,8 +1567,8 @@ function App() {
               </>
             )}
           </div>}
-          <GameLog key={room.code} room={room} selfId={playerId}
-            onDeals={() => setDealsOpen(true)} onWithdraw={() => send("cancel_trade")} />
+          <GameLog key={room.code} room={room} selfId={playerId} locked={!connected || moving}
+            onDeals={() => setDealsOpen(true)} onTradeAction={actOnTrade} />
         </aside>
       </section>
       {room.phase === "done" && (

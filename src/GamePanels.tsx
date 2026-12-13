@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { GROUP_COLORS } from "./types";
-import type { Player, Room, Trade } from "./types";
+import type { Player, Room, Trade, TradeAction } from "./types";
+import { displayPlayerColor } from "./motion";
 export function Modal({
   title,
   onClose,
@@ -105,7 +106,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         ],
         [
           "Trading",
-          "Offer cash and undeveloped properties. The recipient must accept. There are no loans or future payment promises. Private offers are visible only to the two participants.",
+          "Offer cash and undeveloped properties. The recipient must accept. There are no loans or future payment promises. New offers and their outcomes are visible to everyone in the game log.",
         ],
         [
           "Debt & bankruptcy",
@@ -219,40 +220,69 @@ export function Portfolio({
     </Modal>
   );
 }
+export const tradeStatusLabel = {
+  accepted: "Accepted",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+  canceled: "Canceled",
+  countered: "Countered",
+};
+
 export function TradeSummary({ trade, room }: { trade: Trade; room: Room }) {
-  const from = room.players.find((p) => p.id === trade.fromId),
-    to = room.players.find((p) => p.id === trade.toId);
-  if (trade.private)
-    return (
-      <div className="deal-summary">
-        <b>
-          {from?.name} ↔ {to?.name}
-        </b>
-        <p>Private offer · Details visible to the two players.</p>
-      </div>
-    );
+  const from = room.players.findIndex((p) => p.id === trade.fromId);
+  const to = room.players.findIndex((p) => p.id === trade.toId);
+  if (trade.private) {
+    return <p className="private-trade">Private offer between {room.players[from]?.name} and {room.players[to]?.name}.</p>;
+  }
+  const sides = [
+    { seat: from, cash: trade.offerCash, deeds: trade.offerProperties },
+    { seat: to, cash: trade.requestCash, deeds: trade.requestProperties },
+  ];
   return (
     <div className="deal-summary">
-      <div>
-        <b>{from?.name} gives</b>
-        <span>${trade.offerCash}</span>
-        {trade.offerProperties.map((i) => (
-          <small key={i}>{room.board?.[i].name}</small>
-        ))}
-        {!trade.offerProperties.length && <small>No properties</small>}
-      </div>
-      <span className="deal-arrow">⇄</span>
-      <div>
-        <b>{to?.name} gives</b>
-        <span>${trade.requestCash}</span>
-        {trade.requestProperties.map((i) => (
-          <small key={i}>{room.board?.[i].name}</small>
-        ))}
-        {!trade.requestProperties.length && <small>No properties</small>}
-      </div>
+      {sides.map(({ seat, cash, deeds }, index) => {
+        const player = room.players[seat];
+        return (
+          <div className="deal-side" key={index} style={{ "--deal-player": displayPlayerColor(player?.color, Math.max(0, seat)) } as CSSProperties}>
+            <b>{player?.name || "Player"} gives</b>
+            {cash > 0 && <strong>{cashLabel(cash)}</strong>}
+            {deeds.map((i) => <small key={i}>{room.board?.[i]?.name || `Space ${i}`}</small>)}
+            {!cash && !deeds.length && <small>Nothing</small>}
+          </div>
+        );
+      })}
     </div>
   );
 }
+
+export function LiveTradeOffer({ trade, room, selfId, locked, onAction }: {
+  trade: Trade;
+  room: Room;
+  selfId: string;
+  locked: boolean;
+  onAction: (action: TradeAction, trade: Trade) => void;
+}) {
+  const sender = selfId === trade.fromId;
+  const recipient = selfId === trade.toId;
+  const auction = room.phase === "auction";
+  return (
+    <div className="live-trade-offer" data-live-trade tabIndex={-1}>
+      <TradeSummary trade={trade} room={room} />
+      {sender && <button type="button" className="secondary-action trade-withdraw" disabled={locked} onClick={() => onAction("cancel_trade", trade)}>Withdraw offer</button>}
+      {recipient && (
+        <>
+          <div className="trade-offer-actions">
+            <button type="button" className="primary-button" disabled={locked || auction} onClick={() => onAction("accept_trade", trade)}>Accept</button>
+            <button type="button" className="secondary-action" disabled={locked} onClick={() => onAction("reject_trade", trade)}>Reject</button>
+            <button type="button" className="secondary-action trade-counter" disabled={locked} onClick={() => onAction("counter", trade)}>Counteroffer</button>
+          </div>
+          {auction && <small className="trade-wait">You can accept when the auction ends.</small>}
+        </>
+      )}
+    </div>
+  );
+}
+
 function TradeCash({ label, balance, value, onChange }: {
   label: string;
   balance: number;
@@ -284,6 +314,7 @@ export function TradeBuilder({
   room,
   selfId,
   targetId,
+  counter,
   onClose,
   onSend,
   serverError,
@@ -292,6 +323,7 @@ export function TradeBuilder({
   room: Room;
   selfId: string;
   targetId?: string;
+  counter?: Trade | null;
   onClose: () => void;
   onSend: (values: Record<string, unknown>) => void;
 }) {
@@ -300,14 +332,13 @@ export function TradeBuilder({
       room.players.find((p) => p.id !== selfId && !p.bankrupt)?.id ||
       "",
   );
-  const [give, setGive] = useState<number[]>([]),
-    [take, setTake] = useState<number[]>([]);
-  const [giveCash, setGiveCash] = useState("0"),
-    [takeCash, setTakeCash] = useState("0"),
-    [shared, setShared] = useState(true);
+  const me = room.players.find((p) => p.id === selfId)!;
+  const other = room.players.find((p) => p.id === target);
+  const [give, setGive] = useState(() => (counter?.requestProperties || []).filter((i) => room.owned?.[String(i)] === selfId));
+  const [take, setTake] = useState(() => (counter?.offerProperties || []).filter((i) => room.owned?.[String(i)] === target));
+  const [giveCash, setGiveCash] = useState(() => String(Math.min(counter?.requestCash || 0, me.cash)));
+  const [takeCash, setTakeCash] = useState(() => String(Math.min(counter?.offerCash || 0, other?.cash || 0)));
   const [review, setReview] = useState(false);
-  const me = room.players.find((p) => p.id === selfId)!,
-    other = room.players.find((p) => p.id === target);
   const usable = (i: number) =>
     !(room.mortgaged || []).includes(i) &&
     !room.board?.some(
@@ -362,36 +393,33 @@ export function TradeBuilder({
     toId: target,
     offerCash: Number(giveCash || 0),
     requestCash: Number(takeCash || 0),
-    offerProperties: give,
-    requestProperties: take,
-    shared,
+    offerProperties: give.filter((i) => room.owned?.[String(i)] === selfId && usable(i)),
+    requestProperties: take.filter((i) => room.owned?.[String(i)] === target && usable(i)),
   };
   const valid =
     ["roll", "end", "debt"].includes(room.phase) &&
-    !room.pendingTrade &&
+    (counter ? room.pendingTrade?.toId === selfId && room.pendingTrade.id === counter.id : !room.pendingTrade) &&
     other && !other.bankrupt &&
-    give.every((i) => room.owned?.[String(i)] === selfId && usable(i)) &&
-    take.every((i) => room.owned?.[String(i)] === target && usable(i)) &&
     Number.isSafeInteger(offer.offerCash) &&
     Number.isSafeInteger(offer.requestCash) &&
     offer.offerCash >= 0 &&
     offer.requestCash >= 0 &&
     offer.offerCash <= me.cash &&
     offer.requestCash <= other.cash &&
-    give.length + take.length + offer.offerCash + offer.requestCash > 0;
+    offer.offerProperties.length + offer.requestProperties.length + offer.offerCash + offer.requestCash > 0;
   return (
-    <Modal title={review ? "Review offer" : "Make a trade"} onClose={onClose} wide className="trade-dialog">
+    <Modal title={review ? "Review offer" : counter ? "Make a counteroffer" : "Make a trade"} onClose={onClose} wide className="trade-dialog">
       {serverError && <p className="error-banner" role="alert">{serverError}</p>}
       {review ? (
         <div className="trade-review">
           <TradeSummary trade={offer} room={room} />
-          <p>{shared ? "Visible to everyone at the table." : `Private offer for ${other?.name}.`}</p>
+          <p>The offer will appear in everyone’s game log.</p>
         </div>
       ) : (
         <>
           <label className="field-label trade-partner">
             Trade with
-            <select value={target} onChange={(e) => {
+            <select value={target} disabled={!!counter} onChange={(e) => {
               setTarget(e.target.value);
               setTake([]);
               setTakeCash("0");
@@ -419,10 +447,6 @@ export function TradeBuilder({
               </div>
             </section>
           </div>
-          <label className="share-deal">
-            <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
-            Show the offer and result to everyone at the table
-          </label>
         </>
       )}
       <div className="modal-actions">
@@ -430,7 +454,7 @@ export function TradeBuilder({
           {review ? "Edit offer" : "Cancel"}
         </button>
         <button className="primary-button" disabled={!valid} onClick={() => {
-          if (review) onSend({ ...offer, targetId: target });
+          if (review) onSend({ ...offer, targetId: target, ...(counter && { counterTradeId: counter.id ?? null }) });
           else setReview(true);
         }}>
           {review ? "Send offer" : "Review offer"} →

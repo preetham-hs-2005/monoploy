@@ -54,22 +54,63 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual(self.room['owned']['3'],'host')
         self.assertEqual((self.room['lastEvent']['kind'], self.room['lastEvent']['space'], self.room['lastEvent']['amount']), ('buy', 3, 60))
         self.assertTrue(any(call.kwargs.get('propertiesBought')==1 for call in self.stats.call_args_list))
-    def test_private_and_shared_trade_details(self):
-        game.execute(self.room,'host',{'action':'start'})
-        self.room['owned']={'1':'host','6':'guest'}
-        self.room['players'][0]['properties']=[1]
-        self.room['players'][1]['properties']=[6]
-        self.room['currentPlayerId']='guest'
-        offer={'action':'propose_trade','targetId':'guest','offerCash':75,'requestCash':0,'offerProperties':[1,1],'requestProperties':[6],'shared':False}
-        game.execute(self.room,'host',offer)
-        self.assertEqual(game.public_room(self.room,'host')['pendingTrade']['offerProperties'],[1])
-        self.assertTrue(game.public_room(self.room,'spectator')['pendingTrade']['private'])
-        self.assertNotIn('offerCash',game.public_room(self.room,'spectator')['pendingTrade'])
-        game.execute(self.room,'guest',{'action':'accept_trade'})
-        self.assertEqual(self.room['owned'],{'1':'guest','6':'host'})
-        self.assertEqual([p['cash'] for p in self.room['players']],[1425,1575])
-        self.assertTrue(game.public_room(self.room,'spectator')['deals'][0]['private'])
-        with self.assertRaises(ValueError):game.execute(self.room,'guest',{'action':'accept_trade'})
+    def test_public_trade_terms_link_to_offer_and_accepted_log(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room['owned'] = {'1': 'host', '6': 'guest'}
+        self.room['players'][0]['properties'] = [1]
+        self.room['players'][1]['properties'] = [6]
+        self.room['currentPlayerId'] = 'guest'
+        offer = {'action': 'propose_trade', 'targetId': 'guest', 'offerCash': 75,
+                 'offerProperties': [1, 1], 'requestProperties': [6], 'shared': False}
+        game.execute(self.room, 'host', offer)
+        public = game.public_room(self.room, 'spectator')
+        trade = public['pendingTrade']
+        self.assertEqual((trade['offerProperties'], trade['offerCash']), ([1], 75))
+        self.assertEqual(public['logTradeIds'][-1], trade['id'])
+        with self.assertRaisesRegex(ValueError, 'recipient'):
+            game.execute(self.room, 'host', {'action': 'accept_trade', 'tradeId': trade['id']})
+        game.execute(self.room, 'guest', {'action': 'accept_trade', 'tradeId': trade['id']})
+        self.assertEqual(self.room['owned'], {'1': 'guest', '6': 'host'})
+        self.assertEqual([p['cash'] for p in self.room['players']], [1425, 1575])
+        view = game.public_room(self.room, 'spectator')
+        self.assertEqual((view['deals'][0]['status'], view['logTradeIds'][-1]), ('accepted', trade['id']))
+        with self.assertRaises(ValueError):
+            game.execute(self.room, 'guest', {'action': 'accept_trade', 'tradeId': trade['id']})
+
+    def test_withdraw_reject_counter_and_stale_commands(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        offer = {'action': 'propose_trade', 'targetId': 'guest', 'offerCash': 50}
+        game.execute(self.room, 'host', offer)
+        first = self.room['pendingTrade']['id']
+        with self.assertRaisesRegex(ValueError, 'sender'):
+            game.execute(self.room, 'guest', {'action': 'cancel_trade', 'tradeId': first})
+        game.execute(self.room, 'host', {'action': 'cancel_trade', 'tradeId': first})
+        game.execute(self.room, 'host', offer)
+        second = self.room['pendingTrade']['id']
+        with self.assertRaisesRegex(ValueError, 'no longer open'):
+            game.execute(self.room, 'guest', {'action': 'reject_trade', 'tradeId': first})
+        bad_counter = {'action': 'propose_trade', 'targetId': 'host', 'offerCash': 9000, 'counterTradeId': second}
+        with self.assertRaisesRegex(ValueError, 'cash'):
+            game.execute(self.room, 'guest', bad_counter)
+        self.assertEqual(self.room['pendingTrade']['id'], second)
+        game.execute(self.room, 'guest', {**bad_counter, 'offerCash': 25})
+        third = self.room['pendingTrade']['id']
+        self.assertEqual(self.room['logTradeIds'][-2:], [second, third])
+        game.execute(self.room, 'host', {'action': 'reject_trade', 'tradeId': third})
+        self.assertEqual([deal['status'] for deal in self.room['deals']], ['withdrawn', 'countered', 'rejected'])
+        self.assertIsNone(self.room['pendingTrade'])
+
+    def test_existing_private_offer_and_history_stay_private(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room['pendingTrade'] = {'fromId': 'host', 'toId': 'guest', 'shared': False, 'offerCash': 11,
+                                     'requestCash': 0, 'offerProperties': [], 'requestProperties': []}
+        self.assertNotIn('offerCash', game.public_room(self.room, 'spectator')['pendingTrade'])
+        game.execute(self.room, 'guest', {'action': 'reject_trade'})
+        archived = game.public_room(self.room, 'spectator')['deals'][0]
+        self.assertTrue(archived['private'])
+        self.assertNotIn('offerCash', archived)
+        self.assertEqual(game.public_room(self.room, 'host')['deals'][0]['offerCash'], 11)
+
     def start_test_auction(self):
         game.execute(self.room, 'host', {'action': 'start'})
         self.room.update(phase='buy', pendingSpace=3)
