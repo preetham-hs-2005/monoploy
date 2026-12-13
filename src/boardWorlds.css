@@ -417,6 +417,26 @@ html[data-theme] .board[data-board="f1"] .center-title span { color: var(--grid-
   object-fit: cover;
   pointer-events: none;
 }
+.board[data-board="f1"] .board-center:not(.auction-center)::before {
+  --kerb-depth: clamp(3px, .84cqw, 8px);
+  --kerb-segment: clamp(8px, 2.7cqw, 24px);
+  --kerb-red: #b94336;
+  --kerb-white: #e2dfd2;
+  z-index: 2;
+  inset: 0;
+  border: 1px solid #292725;
+  background:
+    repeating-linear-gradient(104deg, var(--kerb-red) 0 var(--kerb-segment), var(--kerb-white) var(--kerb-segment) calc(2 * var(--kerb-segment))) top / 100% var(--kerb-depth) no-repeat,
+    repeating-linear-gradient(76deg, var(--kerb-red) 0 var(--kerb-segment), var(--kerb-white) var(--kerb-segment) calc(2 * var(--kerb-segment))) bottom / 100% var(--kerb-depth) no-repeat,
+    repeating-linear-gradient(14deg, var(--kerb-white) 0 var(--kerb-segment), var(--kerb-red) var(--kerb-segment) calc(2 * var(--kerb-segment))) left / var(--kerb-depth) 100% no-repeat,
+    repeating-linear-gradient(-14deg, var(--kerb-white) 0 var(--kerb-segment), var(--kerb-red) var(--kerb-segment) calc(2 * var(--kerb-segment))) right / var(--kerb-depth) 100% no-repeat;
+  box-shadow: inset 0 0 0 1px #fff4, inset 0 0 0 calc(var(--kerb-depth) + 2px) #17161660,
+    inset 0 0 14px #0005;
+}
+html[data-theme="dark"] .board[data-board="f1"] .board-center:not(.auction-center)::before {
+  --kerb-red: #81342d;
+  --kerb-white: #a69e91;
+}
 .board[data-board="f1"] .center-dice {
   position: absolute;
   top: 72%;
@@ -650,14 +670,45 @@ html[data-theme="dark"] .board[data-board="companies"] .tile.special-tile:not(.g
 .board .go-tile .go-content { grid-template-columns: minmax(0, 1fr); }
 .board .go-tile .go-mark { white-space: normal; text-wrap: balance; }
 html[data-theme] .board[data-board="f1"] .go-tile {
-  background: repeating-conic-gradient(#f7ebd2 0% 25%, #18191a 0% 50%) bottom left / 12px 12px no-repeat,
-    var(--go-base);
+  background: var(--go-base);
   color: var(--caption-ink);
   border-top: 2px solid #ba4b3f;
 }
 html[data-theme="dark"] .board[data-board="f1"] .go-tile {
   --go-base: #302123;
   --go-accent: #ff9a91;
+}
+.go-flag {
+  position: absolute;
+  inset: 24% 5% 25%;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  transform: rotate(-7deg);
+  filter: drop-shadow(0 2px 2px #0007);
+}
+.go-flag i {
+  background:
+    linear-gradient(var(--flag-shade, transparent), var(--flag-shade, transparent)),
+    repeating-linear-gradient(to bottom, var(--flag-first, #faf5e9) 0 25%, var(--flag-second, #141518) 25% 50%);
+  transform: translateY(var(--flag-offset, 0%)) skewY(var(--flag-angle, 0deg));
+}
+.go-flag i:nth-child(even) {
+  --flag-first: #141518;
+  --flag-second: #faf5e9;
+}
+.go-flag i:nth-child(1) { --flag-offset: 1.5%; --flag-angle: -19deg; }
+.go-flag i:nth-child(2) { --flag-offset: -6%; --flag-angle: -7deg; --flag-shade: #0002; }
+.go-flag i:nth-child(3) { --flag-offset: -5%; --flag-angle: 11deg; --flag-shade: #0003; }
+.go-flag i:nth-child(4) { --flag-offset: 4%; --flag-angle: 21deg; --flag-shade: #fff2; }
+.go-flag i:nth-child(5) { --flag-offset: 11%; --flag-angle: 4deg; }
+.go-flag i:nth-child(6) { --flag-offset: 6.5%; --flag-angle: -19deg; --flag-shade: #0004; }
+.board[data-board="f1"] .go-content { position: relative; }
+.board[data-board="f1"] .go-content :is(.go-mark, b, .go-payout) { position: relative; }
+.board[data-board="f1"] .go-content b {
+  color: #fffaf0;
+  text-shadow: 0 2px 4px #000;
+  paint-order: stroke fill;
+  -webkit-text-stroke: clamp(2px, .58cqw, 5px) #111115;
 }
 html[data-theme] .board[data-board="places"] .go-tile {
   background: var(--go-base);

@@ -1752,6 +1752,11 @@ function BoardTile({
       )}
       {space.type === "go" ? (
         <div className="go-content" aria-hidden="true">
+          {theme === "f1" && (
+            <span className="go-flag">
+              <i /><i /><i /><i /><i /><i />
+            </span>
+          )}
           <span className="go-mark">{theme === "f1" ? "START / FINISH" : theme === "places" ? "DEPARTURES" : "START"}</span>
           <b>GO</b>
           <span className="go-payout">← $200</span>
