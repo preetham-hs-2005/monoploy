@@ -726,19 +726,19 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if offer_cash > p["cash"] or request_cash > target["cash"]:
             raise ValueError("A player does not have enough cash for this offer.")
         if not offer_cash and not request_cash and not offer_properties and not request_properties:
-            raise ValueError("Add cash or a company to the trade.")
+            raise ValueError("Add cash or a property to the trade.")
         for position in offer_properties:
             if room["owned"].get(str(position)) != player_id:
-                raise ValueError("You can only offer companies you own.")
+                raise ValueError("You can only offer properties you own.")
         for position in request_properties:
             if room["owned"].get(str(position)) != target_id:
-                raise ValueError("You can only request companies owned by that player.")
+                raise ValueError("You can only request properties owned by that player.")
         developed = room.get("buildings", {})
         mortgaged = room.get("mortgaged", [])
         if any(any(developed.get(str(member), 0) for member in GROUPS[PROPERTY_INFO[i][0]]) for i in offer_properties + request_properties if i in PROPERTY_INFO):
-            raise ValueError("Sell buildings before trading a company.")
+            raise ValueError("Sell buildings before trading a developed property.")
         if any(i in mortgaged for i in offer_properties + request_properties):
-            raise ValueError("Unmortgage a company before trading it.")
+            raise ValueError("Unmortgage a property before trading it.")
         trade = {
             "id": str(uuid.uuid4()), "fromId": player_id, "toId": target_id,
             "offerCash": offer_cash, "requestCash": request_cash,
@@ -773,9 +773,9 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if trader["cash"] < trade["offerCash"] or target["cash"] < trade["requestCash"]:
             raise ValueError("A player's cash changed; the trade cannot be completed.")
         for position in trade["offerProperties"]:
-            if room["owned"].get(str(position)) != trader["id"]: raise ValueError("An offered company changed owners.")
+            if room["owned"].get(str(position)) != trader["id"]: raise ValueError("An offered property changed owners.")
         for position in trade["requestProperties"]:
-            if room["owned"].get(str(position)) != target["id"]: raise ValueError("A requested company changed owners.")
+            if room["owned"].get(str(position)) != target["id"]: raise ValueError("A requested property changed owners.")
         for position in trade["offerProperties"] + trade["requestProperties"]:
             if position in room.get("mortgaged", []): raise ValueError("An offered property was mortgaged. Withdraw and make a new offer.")
             if position in PROPERTY_INFO and any(room.get("buildings", {}).get(str(i), 0) for i in GROUPS[PROPERTY_INFO[position][0]]): raise ValueError("Buildings changed in a traded group. Make a new offer.")
@@ -856,7 +856,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         text = str(room.get("pendingSpace") if room.get("pendingSpace") is not None else p["position"])
         space_id = int(text)
         price = room['board'][space_id]["price"]
-        if p["cash"] < price: raise ValueError("You do not have enough cash to buy this company.")
+        if p["cash"] < price: raise ValueError("You do not have enough cash to buy this property.")
         record_property_sale(room, p, space_id, price)
         room["phase"] = "end"; room["pendingSpace"] = None
         add_log(room, f"{p['name']} bought {room['board'][space_id]['name']} for ${price}.")
@@ -908,9 +908,9 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if not p or p.get("bankrupt") or room.get("currentPlayerId") != player_id:
             raise ValueError("Wait for your turn.")
         if room.get("phase") not in ("end", "roll", "debt"):
-            raise ValueError("Finish the current move before managing companies.")
+            raise ValueError("Finish the current move before managing properties.")
         if room.get("phase") == "debt" and ((room.get("debt") or {}).get("payerId") != player_id or action == "build"):
-            raise ValueError("You can sell buildings or mortgage companies to raise cash for this debt.")
+            raise ValueError("You can sell buildings or mortgage properties to raise cash for this debt.")
         position = int(packet.get("space", -1))
         if room["owned"].get(str(position)) != p["id"]:
             raise ValueError("Choose a property you own.")
@@ -929,10 +929,10 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             if not all(room["owned"].get(str(i)) == p["id"] for i in group_positions):
                 raise ValueError("Own the full color group before building.")
             if any(i in mortgaged for i in group_positions):
-                raise ValueError("Unmortgage every company in this group before building.")
+                raise ValueError("Unmortgage every property in this group before building.")
             group_levels = [int(levels.get(str(i), 0)) for i in group_positions]
             if level >= 5 or level > min(group_levels):
-                raise ValueError("Build evenly across the color group. This company is not next.")
+                raise ValueError("Build evenly across the color group. This property is not next.")
             if p["cash"] < build_cost:
                 raise ValueError("You do not have enough cash to build.")
             house_stock = 32 - sum(int(v) for v in levels.values() if int(v) < 5)
@@ -946,7 +946,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             return
         if action == "sell_building":
             if level < 1:
-                raise ValueError("This company has no building to sell.")
+                raise ValueError("This property has no building to sell.")
             group_levels = [int(levels.get(str(i), 0)) for i in group_positions]
             if level < max(group_levels):
                 raise ValueError("Sell buildings evenly across the color group.")
@@ -966,15 +966,15 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             raise ValueError("Sell every building in this color group before mortgaging it.")
         if action == "mortgage":
             if position in mortgaged:
-                raise ValueError("This company is already mortgaged.")
+                raise ValueError("This property is already mortgaged.")
             mortgaged.append(position); p["cash"] += price // 2
             add_log(room, f"{p['name']} mortgaged {room['board'][position]['name']} for ${price // 2}.")
             return
         if position not in mortgaged:
-            raise ValueError("This company is not mortgaged.")
+            raise ValueError("This property is not mortgaged.")
         payoff = (price // 2) + (price // 20)
         if p["cash"] < payoff:
-            raise ValueError(f"You need ${payoff} to unmortgage this company.")
+            raise ValueError(f"You need ${payoff} to unmortgage this property.")
         mortgaged.remove(position); p["cash"] -= payoff
         add_log(room, f"{p['name']} unmortgaged {room['board'][position]['name']} for ${payoff}.")
         return

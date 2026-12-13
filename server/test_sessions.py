@@ -1,6 +1,7 @@
 import time
 import asyncio
 import unittest
+from copy import deepcopy
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from . import main as game
@@ -110,6 +111,48 @@ class SessionFeatures(unittest.TestCase):
         game.execute(self.room, 'host', {'action': 'continue_card', 'cardId': second['id']})
         game.tick_board_card(self.room, second['closingAt'])
         self.assertEqual(self.room['players'][0]['cash'], 1400)
+
+    def test_alternative_boards_share_card_purchase_auction_and_trade_flow(self):
+        examples = [('f1', 'Las Vegas', 'Monaco', 'Safety Car'), ('places', 'Marrakesh', 'Paris', 'Atlantic Rail')]
+        for theme, first_deed, destination, transport in examples:
+            with self.subTest(board=theme):
+                room = deepcopy(self.room)
+                game.execute(room, 'host', {'action': 'choose_theme', 'theme': theme})
+                game.execute(room, 'host', {'action': 'start'})
+                self.assertEqual(len(room['board']), 40)
+                self.assertEqual(room['board'][5]['name'], transport)
+
+                with patch.object(game.random, 'randint', side_effect=[1, 2]):
+                    game.execute(room, 'host', {'action': 'roll'})
+                room['_revealAt'] = time.time() - 1
+                self.assertEqual(room['board'][room['pendingSpace']]['name'], first_deed)
+                self.assertEqual(game.public_room(room)['board'][3]['rents'][0], 2)
+                game.execute(room, 'host', {'action': 'buy'})
+                game.execute(room, 'host', {'action': 'end_turn'})
+
+                game.player_by_id(room, 'guest')['position'] = 5
+                with patch.object(game.random, 'randint', side_effect=[1, 1]), patch.object(game.random, 'choice', return_value=('Advance to NVIDIA.', 'advance:39')):
+                    game.execute(room, 'guest', {'action': 'roll'})
+                self.assertIsNone(game.public_room(room)['pendingCard'])
+                room['_revealAt'] = time.time() - 1
+                card = game.public_room(room)['pendingCard']
+                self.assertEqual(card['description'], f'Advance to {destination}.')
+                game.execute(room, 'guest', {'action': 'continue_card', 'cardId': card['id']})
+                game.tick_board_card(room, card['closingAt'])
+                self.assertEqual((room['lastEvent']['kind'], room['lastEvent']['to']), ('card_move', 39))
+                room['_revealAt'] = time.time() - 1
+
+                game.execute(room, 'guest', {'action': 'decline'})
+                game.execute(room, 'host', {'action': 'bid', 'amount': 10})
+                game.execute(room, 'guest', {'action': 'pass_bid'})
+                self.assertIn(f'wins {destination}', room['lastAction'])
+                self.assertEqual(room['owned'], {'3': 'host', '39': 'host'})
+
+                game.execute(room, 'host', {'action': 'propose_trade', 'targetId': 'guest', 'offerProperties': [39], 'requestCash': 25})
+                offer = game.public_room(room, 'third')['pendingTrade']
+                self.assertEqual(offer['offerProperties'], [39])
+                game.execute(room, 'guest', {'action': 'accept_trade', 'tradeId': offer['id']})
+                self.assertEqual(room['owned']['39'], 'guest')
 
     def test_public_trade_terms_link_to_offer_and_accepted_log(self):
         game.execute(self.room, 'host', {'action': 'start'})

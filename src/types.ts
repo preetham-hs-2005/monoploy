@@ -53,7 +53,6 @@ export const THEMES: {
   description: string;
   icon: string;
   singular: string;
-  plural: string;
 }[] = [
   {
     id: "companies",
@@ -62,7 +61,6 @@ export const THEMES: {
     description: "Global brands. Big deals.",
     icon: "◆",
     singular: "company",
-    plural: "companies",
   },
   {
     id: "f1",
@@ -71,7 +69,6 @@ export const THEMES: {
     description: "Own the circuits. Rule the grid.",
     icon: "🏁",
     singular: "circuit",
-    plural: "circuits",
   },
   {
     id: "places",
@@ -80,7 +77,6 @@ export const THEMES: {
     description: "Great cities. Your next destination.",
     icon: "🌍",
     singular: "place",
-    plural: "places",
   },
 ];
 export const GROUP_COLORS: Record<string, string> = {

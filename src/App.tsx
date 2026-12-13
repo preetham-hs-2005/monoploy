@@ -810,8 +810,8 @@ function App() {
               <em>Bigger moves.</em>
             </h1>
             <p className="hero-lede">
-              Buy the companies you love, build your empire, and see who can
-              outplay the whole table.
+              Buy companies, racing circuits, or cities and see who can
+              outplay the table.
             </p>
             <div className="home-card">
               <label htmlFor="nickname">YOUR NICKNAME</label>
@@ -1252,7 +1252,7 @@ function App() {
                       <small id={`player-status-${i}`}>
                         {takingTurn ? (p.id === playerId ? "YOUR TURN" : "TAKING TURN") :
                           p.quit ? "LEFT GAME" : p.bankrupt ? "BANKRUPT" : !p.connected ? "OFFLINE" :
-                          `${p.properties.length} ${(p.properties.length === 1 ? theme.singular : theme.plural).toUpperCase()}`}
+                          `${p.properties.length} ${p.properties.length === 1 ? "PROPERTY" : "PROPERTIES"}`}
                         {takingTurn && !p.connected && " · OFFLINE"}
                         {!takingTurn && p.id === playerId && " · YOU"}
                       </small>
@@ -1509,7 +1509,7 @@ function App() {
                 <span className="section-kicker">OUTSTANDING DEBT</span>
                 <h2>You owe ${room.debt.amount}.</h2>
                 <p>
-                  {room.debt.reason}. Sell buildings or mortgage companies to
+                  {room.debt.reason}. Sell buildings or mortgage properties to
                   raise cash, then settle this amount.
                 </p>
                 <button
@@ -1550,7 +1550,7 @@ function App() {
                   disabled={moving}
                   onClick={() => send("buy")}
                 >
-                  BUY {theme.singular.toUpperCase()} <span>→</span>
+                  BUY {purchaseDeed?.type === "company" ? theme.singular.toUpperCase() : "PROPERTY"} <span>→</span>
                 </button>
                 <button className="text-button" onClick={() => send("decline")}>
                   Pass and start an auction
@@ -1650,7 +1650,7 @@ function BoardTile({
       ) : (
         <div className="tile-content">
           <span className={property ? "tile-mark" : "special-icon"}>
-            {COMPANY_MARKS[space.name] || space.icon || "✦"}
+            {(theme === "companies" && COMPANY_MARKS[space.name]) || space.icon || "✦"}
           </span>
           <b className={property ? "tile-name" : "special-name"}>{space.name}</b>
           {space.price && <small>${space.price}</small>}
