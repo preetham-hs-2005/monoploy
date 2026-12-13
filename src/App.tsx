@@ -20,6 +20,8 @@ import { BoardSymbol } from "./BoardSymbol";
 import { SpecialSpaceMark } from "./SpecialSpaceMark";
 import { specialSpaceKind, propertySymbolFor } from "./boardSymbols";
 import { LANDMARKS, landmarkPhotoUrl } from "./landmarks";
+import f1StraightDay from "./board-materials/f1-straight-day.jpg";
+import f1StraightNight from "./board-materials/f1-straight-night.jpg";
 import "./experience.css";
 import "./App.css";
 import "./board.css";
@@ -47,6 +49,12 @@ const API =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV ? "http://localhost:8000" : location.origin);
 const WS = import.meta.env.VITE_WS_URL || API.replace(/^http/, "ws");
+const EXCHANGE_LISTINGS = [
+  { name: "Apple", ticker: "AAPL" },
+  { name: "Amazon", ticker: "AMZN" },
+  { name: "Netflix", ticker: "NFLX" },
+  { name: "Nike", ticker: "NKE" },
+];
 const PAWN_COLORS = [
   "#db4771",
   "#357ce0",
@@ -1393,6 +1401,13 @@ function App() {
                     />
                   ) : (
                     <div className="edition-console">
+                      {theme.id === "f1" && (
+                        <>
+                          <img className="f1-straight" src={dark ? f1StraightNight : f1StraightDay}
+                            alt="" draggable={false} />
+                          <StartingGantry />
+                        </>
+                      )}
                       <div className="center-title">
                         MONOPOLY<span>{theme.id === "companies" ? "Company Exchange" : theme.title}</span>
                       </div>
@@ -1418,6 +1433,12 @@ function App() {
                           </button>
                         )}
                       </div>
+                      {theme.id === "companies" && (
+                        <ExchangeListings board={board} room={room} onSelect={(index) => {
+                          setError("");
+                          setSelectedSpace(index);
+                        }} />
+                      )}
                     </div>
                   )}
                 </div>
@@ -1781,6 +1802,49 @@ function BoardTile({
         />
       )}
     </button>
+  );
+}
+
+function StartingGantry() {
+  return (
+    <div className="starting-gantry" aria-hidden="true">
+      {[1, 2, 3, 4, 5].map((column) => (
+        <span key={column}>
+          <i /><i /><i /><i />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ExchangeListings({ board, room, onSelect }: {
+  board: Space[];
+  room: Room;
+  onSelect: (index: number) => void;
+}) {
+  return (
+    <div className="exchange-tape" role="group" aria-label="Featured property listings">
+      <div className="exchange-tape-caption">
+        <span>Board prices</span>
+        <span className="exchange-owned-key">Owned</span>
+      </div>
+      <div className="exchange-listings">
+        {EXCHANGE_LISTINGS.map(({ name, ticker }) => {
+          const index = board.findIndex((space) => space.name === name);
+          const space = board[index];
+          if (space?.price == null) return null;
+          const owned = Boolean(room.owned?.[String(index)]);
+          return (
+            <button type="button" key={ticker} onClick={() => onSelect(index)}
+              data-owned={owned || undefined}
+              aria-label={`${name}, ${money(space.price)} base price, ${owned ? "owned" : "unowned"}`}>
+              <strong>{ticker}</strong>
+              <span>{money(space.price)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
