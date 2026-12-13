@@ -1394,7 +1394,7 @@ function App() {
                   ) : (
                     <div className="edition-console">
                       <div className="center-title">
-                        MONOPOLY<span>{theme.title}</span>
+                        MONOPOLY<span>{theme.id === "companies" ? "Company Exchange" : theme.title}</span>
                       </div>
                       <div className="center-dice">
                         <Dice values={room.dice} rolling={rolling} large />
