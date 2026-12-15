@@ -60,10 +60,10 @@ class SessionFeatures(unittest.TestCase):
             game.execute(self.room, 'host', remove_guest)
 
     def test_remove_lobby_player_disconnects_the_guest_seat(self):
-        with self.client.websocket_connect(f'/ws/{self.code}') as host:
+        with TestClient(game.app) as client, client.websocket_connect(f'/ws/{self.code}') as host:
             host.send_json({'type': 'authenticate', 'playerId': 'host', 'idToken': 'account-a'})
             host.receive_json()
-            with self.client.websocket_connect(f'/ws/{self.code}') as guest:
+            with client.websocket_connect(f'/ws/{self.code}') as guest:
                 guest.send_json({'type': 'authenticate', **self.guest})
                 guest.receive_json()
                 host.receive_json()
@@ -71,7 +71,7 @@ class SessionFeatures(unittest.TestCase):
                 self.assertEqual(guest.receive()['code'], 4403)
                 room = host.receive_json()['room']
                 self.assertEqual([p['id'] for p in room['players']], ['host'])
-            with self.client.websocket_connect(f'/ws/{self.code}') as removed:
+            with client.websocket_connect(f'/ws/{self.code}') as removed:
                 removed.send_json({'type': 'authenticate', **self.guest})
                 self.assertEqual(removed.receive()['code'], 4401)
 

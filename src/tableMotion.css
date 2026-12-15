@@ -10,6 +10,45 @@
 .physical-dice.large-dice {
   --die-size: clamp(36px, 8cqw, 68px);
 }
+.physical-dice:has(.dice-roll-target)::before {
+  content: "";
+  position: absolute;
+  inset: -48% -24%;
+  background: radial-gradient(ellipse,
+    color-mix(in srgb, var(--roll-accent) 72%, transparent),
+    color-mix(in srgb, var(--roll-accent) 28%, transparent) 42%, transparent 71%);
+  pointer-events: none;
+  animation: dice-ready-glow 2.2s ease-in-out infinite alternate;
+}
+.dice-roll-target {
+  position: absolute;
+  inset: -5px -4px -27px;
+  z-index: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--roll-ink);
+  text-shadow: var(--roll-shadow, none);
+  font: 650 clamp(10px, 1.4cqw, 13px)/1 "DM Mono", monospace;
+}
+.dice-roll-target > span {
+  position: absolute;
+  inset: auto 0 4px;
+  text-align: center;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--roll-accent);
+  text-underline-offset: .3em;
+}
+.dice-roll-target:hover { color: var(--roll-accent); }
+.dice-roll-target:focus-visible { outline: 2px solid var(--roll-accent); }
+@keyframes dice-ready-glow {
+  from { opacity: .5; transform: scale(.94); }
+  to { opacity: .94; transform: scale(1.05); }
+}
 .die-stage {
   position: relative;
   width: var(--die-size);
@@ -100,6 +139,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .dice-playback :is(.die-travel, .die-cube, .die-shadow) { animation: none; }
+  .physical-dice:has(.dice-roll-target)::before { animation: none; }
 }
 .token-dot {
   position: relative;

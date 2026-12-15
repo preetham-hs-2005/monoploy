@@ -31,6 +31,7 @@ import "./tableMotion.css";
 import "./placeArt.css";
 import "./boardWorlds.css";
 import "./lobby.css";
+import "./gameLayout.css";
 import { Dice } from "./Dice";
 import { Pawn, TileMoment } from "./gameMotion";
 import { playTableSound, setTableSound, unlockTableSound } from "./tableSounds";
@@ -196,6 +197,8 @@ function App() {
     };
   }, []);
   const [rolling, setRolling] = useState(false);
+  const [rollPending, setRollPending] = useState(false);
+  const pendingRoll = useRef(false);
   const [dicePlayback, setDicePlayback] = useState<{ id: string; previous?: number[] | null; delay: number } | null>(null);
   const previousDice = useRef<Room["dice"]>(null);
   const [motionBusy, setMotionBusy] = useState(false);
@@ -204,6 +207,10 @@ function App() {
   const purchaseTimer = useRef(0);
   const seenRoom = useRef("");
   const acceptRoom = useCallback((next: Room) => {
+    if (next.phase !== "roll" || next.currentPlayerId !== selfId) {
+      pendingRoll.current = false;
+      setRollPending(false);
+    }
     const priorDice = previousDice.current;
     previousDice.current = next.dice;
     setRoom((previous) => previous?.code === next.code && previous.theme === next.theme
@@ -402,6 +409,8 @@ function App() {
           setError("");
         }
         if (packet.type === "error") {
+          pendingRoll.current = false;
+          setRollPending(false);
           setError(packet.message);
           leaveAfterQuit.current = false;
           setQuitPending(false);
@@ -410,6 +419,8 @@ function App() {
       candidate.onclose = (event) => {
         if (stopped || ws !== candidate) return;
         setConnected(false);
+        pendingRoll.current = false;
+        setRollPending(false);
         setQuitPending(false);
         if (event.code === 4403) {
           if (localStorage.getItem("monopoly-last-room") === roomCode) {
@@ -664,18 +675,17 @@ function App() {
     if (action === "counter") openTrade(trade.fromId, trade);
     else send(action, { tradeId: trade.id });
   };
+  const rulesButton = <button type="button" onClick={() => setRulesOpen(true)}>Rules</button>;
+  const accountButton = <button type="button" onClick={() => setAccountOpen(true)}>
+    {user ? "Account & stats" : "Sign in"}
+  </button>;
+  const themeLabel = dark ? "Switch to light mode" : "Switch to dark mode";
+  const toggleTheme = () => setDark((wasDark) => !wasDark);
   const globalControls = (
     <div className="global-controls">
-      <button onClick={() => setRulesOpen(true)}>Rules</button>
-      <button
-        onClick={() => setDark((wasDark) => !wasDark)}
-        aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      >
-        {dark ? "☀ Light" : "☾ Dark"}
-      </button>
-      <button onClick={() => setAccountOpen(true)}>
-        {user ? "Account & stats" : "Sign in"}
-      </button>
+      {rulesButton}
+      <button type="button" onClick={toggleTheme} aria-label={themeLabel}>{dark ? "☀ Light" : "☾ Dark"}</button>
+      {accountButton}
     </div>
   );
   const overlays = (
@@ -1244,6 +1254,12 @@ function App() {
   const spectating = !!currentPlayer?.quit;
   const canQuit = room.status === "playing" && !!currentPlayer && !currentPlayer.bankrupt;
   const isMyTurn = !spectating && active?.id === playerId;
+  const canRoll = isMyTurn && room.phase === "roll" && connected && !moving && !rollPending;
+  const rollDice = () => {
+    if (!canRoll || pendingRoll.current || !send("roll")) return;
+    pendingRoll.current = true;
+    setRollPending(true);
+  };
   const openQuit = (mode: "home" | "spectate") => {
     setError("");
     setQuitMode(mode);
@@ -1349,47 +1365,49 @@ function App() {
               })}
             </div>
           </section>
-          <nav className="table-shortcuts" aria-label="Table tools">
-            {!spectating && (
-              <>
-                <button type="button" disabled={moving} onClick={() => setPortfolioId(playerId)}>
-                  My properties
-                </button>
-                <button
-                  type="button"
-                  disabled={moving || !["roll", "end", "debt"].includes(room.phase) || !!room.pendingTrade || currentPlayer?.bankrupt}
-                  onClick={() => openTrade()}
-                >
-                  Make a trade
-                </button>
-              </>
+          <div className="table-options">
+            <nav className="table-shortcuts" aria-label="Table tools">
+              {!spectating && (
+                <>
+                  <button type="button" disabled={moving} onClick={() => setPortfolioId(playerId)}>
+                    My properties
+                  </button>
+                  <button
+                    type="button"
+                    disabled={moving || !["roll", "end", "debt"].includes(room.phase) || !!room.pendingTrade || currentPlayer?.bankrupt}
+                    onClick={() => openTrade()}
+                  >
+                    Make a trade
+                  </button>
+                </>
+              )}
+              <button type="button" aria-pressed={sound} onClick={() => {
+                if (!sound) {
+                  setTableSound(true);
+                  unlockTableSound();
+                }
+                setSound(!sound);
+              }}>{sound ? "Sound on" : "Sound off"}</button>
+            </nav>
+            <div className="table-invite">
+              <button type="button" className="subtle-button" onClick={copyInvite}>
+                {copied ? "Invite copied ✓" : "Invite friends ↗"}
+              </button>
+              <small>Room {room.code}</small>
+            </div>
+            {canQuit && (
+              <div className="quit-options">
+                <button type="button" className="secondary-action" onClick={() => openQuit("home")}>Quit game</button>
+                <button type="button" className="secondary-action" onClick={() => openQuit("spectate")}>Quit &amp; spectate</button>
+              </div>
             )}
-            <button type="button" aria-pressed={sound} onClick={() => {
-              if (!sound) {
-                setTableSound(true);
-                unlockTableSound();
-              }
-              setSound(!sound);
-            }}>{sound ? "Sound on" : "Sound off"}</button>
-          </nav>
-          <div className="table-invite">
-            <button type="button" className="subtle-button" onClick={copyInvite}>
-              {copied ? "Invite copied ✓" : "Invite friends ↗"}
-            </button>
-            <small>Room {room.code}</small>
+            {spectating && (
+              <div className="quit-options">
+                <span role="status">Spectating</span>
+                <a className="secondary-action" href="/">Back to home</a>
+              </div>
+            )}
           </div>
-          {canQuit && (
-            <div className="quit-options">
-              <button type="button" className="secondary-action" onClick={() => openQuit("home")}>Quit game</button>
-              <button type="button" className="secondary-action" onClick={() => openQuit("spectate")}>Quit &amp; spectate</button>
-            </div>
-          )}
-          {spectating && (
-            <div className="quit-options">
-              <span role="status">Spectating</span>
-              <a className="secondary-action" href="/">Back to home</a>
-            </div>
-          )}
         </aside>
         <div className="board-column">
           <div
@@ -1423,7 +1441,9 @@ function App() {
                         MONOPOLY<span>{theme.id === "companies" ? "Company Exchange" : theme.title}</span>
                       </div>
                       <div className="center-dice">
-                        <Dice values={room.dice} roll={dicePlayback} rolling={rolling} />
+                        <Dice values={room.dice} roll={dicePlayback} rolling={rolling}
+                          onRoll={canRoll ? rollDice : undefined}
+                          rollLabel={active?.jailed ? "Roll for doubles" : "Roll dice"} />
                         <span aria-live="polite">
                           {rolling
                             ? `${active?.name || "Player"} is rolling…`
@@ -1433,16 +1453,6 @@ function App() {
                                 ? `${room.dice[0] + room.dice[1]} spaces`
                                 : "Ready to roll"}
                         </span>
-                        {isMyTurn && room.phase === "roll" && (
-                          <button
-                            type="button"
-                            className="primary-button roll-button center-roll"
-                            disabled={moving || !connected}
-                            onClick={() => send("roll")}
-                          >
-                            {active?.jailed ? "Roll for doubles" : "Roll dice"}
-                          </button>
-                        )}
                       </div>
                     </div>
                   )}
@@ -1500,26 +1510,31 @@ function App() {
             </div>
           </div>
         </div>
-        <details
-          className="game-menu"
-          onBlur={(event) => {
-            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && event.currentTarget.open) {
-              event.currentTarget.open = false;
-              event.currentTarget.querySelector("summary")?.focus();
-            }
-          }}
-          onClick={(event) => {
-            if (event.target instanceof Element && event.target.closest("button")) {
-              event.currentTarget.open = false;
-            }
-          }}
-        >
-          <summary aria-label="Game menu"><span aria-hidden="true" /></summary>
-          {globalControls}
-        </details>
+        <div className="game-toolbar">
+          <button type="button" className="game-theme-button" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>
+            <span aria-hidden="true">{dark ? "☀" : "☾"}</span>
+          </button>
+          <details
+            className="game-menu"
+            onBlur={(event) => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && event.currentTarget.open) {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest("button")) {
+                event.currentTarget.open = false;
+              }
+            }}
+          >
+            <summary aria-label="Game menu"><span aria-hidden="true" /></summary>
+            <div className="global-controls">{rulesButton}{accountButton}</div>
+          </details>
+        </div>
         <aside className="action-rail" aria-label="Turn controls and table activity">
           <div className="board-size-controls" role="group" aria-label="Board size">
             <button

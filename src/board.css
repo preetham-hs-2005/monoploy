@@ -703,11 +703,6 @@
   font: 11px "DM Mono", monospace;
   color: #726e5c;
 }
-.center-roll {
-  width: auto;
-  min-width: 106px;
-  padding-inline: 12px;
-}
 .board-focused .game-layout {
   --board-limit: 1120px;
 }
@@ -1061,10 +1056,6 @@
   .center-dice {
     gap: 7px;
     margin-top: 12px;
-  }
-  .center-roll {
-    min-height: 35px;
-    height: auto;
   }
   .theme-options {
     grid-template-columns: 1fr;

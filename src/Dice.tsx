@@ -36,10 +36,12 @@ function Die({ value, previous, side }: { value: number; previous: number; side:
   );
 }
 
-export function Dice({ values, roll, rolling }: {
+export function Dice({ values, roll, rolling, onRoll, rollLabel }: {
   values?: number[] | null;
   roll: { id: string; previous?: number[] | null } | null;
   rolling: boolean;
+  onRoll?: () => void;
+  rollLabel: string;
 }) {
   return (
     <div className={`dice-pair physical-dice large-dice ${roll ? "dice-playback" : ""} ${rolling ? "is-rolling" : ""}`}
@@ -47,6 +49,11 @@ export function Dice({ values, roll, rolling }: {
       style={{ "--roll-duration": `${ROLL_MS}ms` } as CSSProperties}>
       <Die key={`left-${roll?.id ?? "still"}`} value={values?.[0] ?? 1} previous={roll?.previous?.[0] ?? 1} side={-1} />
       <Die key={`right-${roll?.id ?? "still"}`} value={values?.[1] ?? 1} previous={roll?.previous?.[1] ?? 1} side={1} />
+      {onRoll && (
+        <button type="button" className="dice-roll-target" onClick={onRoll}>
+          <span>{rollLabel}</span>
+        </button>
+      )}
     </div>
   );
 }

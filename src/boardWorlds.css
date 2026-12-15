@@ -317,13 +317,6 @@ html[data-theme="dark"] .board[data-board="places"] {
   padding: clamp(6px, 2cqw, 16px);
   gap: clamp(4px, .85cqw, 9px);
 }
-.board[data-board] .center-roll {
-  min-width: 0;
-  max-width: 100%;
-  height: auto;
-  min-height: clamp(25px, 4.8cqw, 41px);
-  padding: 3px clamp(5px, 1.3cqw, 12px);
-}
 [data-board="companies"] .edition-console,
 [data-board="f1"] .edition-console,
 [data-board="places"] .edition-console {
@@ -462,30 +455,6 @@ html[data-theme] .board[data-board="places"] .center-title span {
   white-space: nowrap;
 }
 .board[data-board] .center-dice { padding: 0; }
-html[data-theme] .board[data-board] .center-roll {
-  position: absolute;
-  top: calc(100% + clamp(4px, 1.25cqw, 12px));
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  background: none;
-  border: 0;
-  box-shadow: none;
-  color: var(--roll-ink);
-  text-shadow: var(--roll-shadow, none);
-  text-decoration: underline;
-  text-decoration-color: var(--roll-accent);
-  text-underline-offset: .33em;
-}
-html[data-theme] .board[data-board] .center-roll:hover:not(:disabled) {
-  background: none;
-  box-shadow: none;
-  color: var(--roll-accent);
-}
-html[data-theme] .board[data-board] .center-roll:focus-visible {
-  outline: 2px solid var(--roll-accent);
-  outline-offset: 1px;
-}
 .board[data-board="places"] {
   --roll-ink: var(--map-foreground);
   --roll-accent: var(--map-label);
