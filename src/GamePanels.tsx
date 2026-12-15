@@ -103,7 +103,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         ],
         [
           "Houses & hotels",
-          "Build evenly across a complete color group. Four houses on every property are needed before hotels. The bank has 32 houses and 12 hotels. Sell evenly at half the building cost.",
+          "Build one house or hotel per complete color set per turn. Build evenly across each set. Four houses on every property are needed before hotels. The bank has 32 houses and 12 hotels. Sell evenly at half the building cost.",
         ],
         [
           "Mortgages",
@@ -140,8 +140,8 @@ export function Rules({ onClose }: { onClose: () => void }) {
         </section>
       ))}
       <p className="rules-limit">
-        This build uses shortened card decks and simplified bankruptcy rules. The official Classic rulebook is the reference for the
-        full game.
+        This game limits each color set to one build per turn and uses shortened card decks and simplified bankruptcy rules.
+        See the official Classic rulebook for the full rules.
       </p>
       <a
         href="https://instructions.hasbro.com/en-in/instruction/monopoly-game"
@@ -485,6 +485,7 @@ export function DeedCard({
   const landmark = room.theme === "places" && space.type === "company" ? LANDMARKS[space.name] : undefined;
   const owner = room.players.find((p) => p.id === room.owned?.[String(index)]);
   const level = room.buildings?.[String(index)] || 0;
+  const setBuiltThisTurn = room.builtGroupsThisTurn?.includes(space.group ?? "");
   const mortgaged = room.mortgaged?.includes(index);
   const color = GROUP_COLORS[space.group || ""] || space.color || "#818ba8";
   const label = space.group?.replace("-", " ") || (space.type === "railroad" ? "Transit" : "Utility");
@@ -573,8 +574,8 @@ export function DeedCard({
               <div className="deed-actions">
                 {space.type === "company" && (
                   <>
-                    <button className="secondary-action" disabled={room.phase === "debt" || mortgaged || level === 5} onClick={() => onAction("build")}>
-                      {level === 4 ? "Build hotel" : "Build house"}
+                    <button className="secondary-action" disabled={room.phase === "debt" || mortgaged || level === 5 || setBuiltThisTurn} onClick={() => onAction("build")}>
+                      {setBuiltThisTurn ? "Set already upgraded" : level === 4 ? "Build hotel" : "Build house"}
                     </button>
                     <button className="secondary-action" disabled={!level} onClick={() => onAction("sell_building")}>Sell building</button>
                   </>

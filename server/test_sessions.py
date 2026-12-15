@@ -55,6 +55,36 @@ class SessionFeatures(unittest.TestCase):
         quotes = game.public_room(self.room)['rentQuotes']
         self.assertEqual(quotes, {'1': 2500, '3': 40, '5': 0, '15': 500, '12': 0, '28': 40})
 
+    def test_build_limit_applies_per_color_set_until_the_next_turn(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room['owned'] = {str(space): 'host' for space in (1, 3, 6, 8, 9)}
+        host = self.room['players'][0]
+        initial_cash = host['cash']
+
+        game.execute(self.room, 'host', {'action': 'build', 'space': 1})
+        self.assertEqual(game.public_room(self.room)['builtGroupsThisTurn'], ['brown'])
+        with self.assertRaisesRegex(ValueError, 'one house or hotel per color set per turn'):
+            game.execute(self.room, 'host', {'action': 'build', 'space': 3})
+        self.assertEqual(self.room['buildings'], {'1': 1})
+        self.assertEqual(host['cash'], initial_cash - 500)
+        game.execute(self.room, 'host', {'action': 'build', 'space': 6})
+        self.assertCountEqual(game.public_room(self.room)['builtGroupsThisTurn'], ['brown', 'light-blue'])
+
+        self.room.update(phase='end', extraRoll=True)
+        self.assertTrue(game.advance_completed_turn(self.room))
+        with self.assertRaisesRegex(ValueError, 'one house or hotel per color set per turn'):
+            game.execute(self.room, 'host', {'action': 'build', 'space': 3})
+        game.execute(self.room, 'host', {'action': 'sell_building', 'space': 1})
+        self.assertIn('brown', game.public_room(self.room)['builtGroupsThisTurn'])
+
+        self.room['phase'] = 'end'
+        self.assertTrue(game.advance_completed_turn(self.room))
+        self.assertEqual(game.public_room(self.room)['builtGroupsThisTurn'], [])
+        self.room['phase'] = 'end'
+        self.assertTrue(game.advance_completed_turn(self.room))
+        game.execute(self.room, 'host', {'action': 'build', 'space': 3})
+        self.assertEqual(self.room['buildings'].get('3'), 1)
+
     def test_only_host_can_remove_another_player_from_the_lobby(self):
         rejoin = f'/api/rooms/{self.code}/join'
         self.client.post(rejoin, json=self.guest, headers={'Authorization': 'Bearer account-b'}).raise_for_status()

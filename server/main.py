@@ -370,6 +370,9 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
     result["rentQuotes"] = {
         position: rent_for(result, int(position), 1) for position in result.get("owned", {})
     }
+    result["builtGroupsThisTurn"] = [
+        group for group, turn in room.get("_lastBuildTurns", {}).items() if turn == room["turn"]
+    ]
 
     def visible_trade(trade):
         if trade.get("shared", True) or viewer_id in (trade["fromId"], trade["toId"]):
@@ -1125,6 +1128,8 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         level = int(levels.get(str(position), 0))
         mortgaged = room.setdefault("mortgaged", [])
         if action == "build":
+            if room.get("_lastBuildTurns", {}).get(group) == room["turn"]:
+                raise ValueError("You can build one house or hotel per color set per turn.")
             if not all(room["owned"].get(str(i)) == p["id"] for i in group_positions):
                 raise ValueError("Own the full color group before building.")
             if any(i in mortgaged for i in group_positions):
@@ -1140,7 +1145,9 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
                 raise ValueError("The bank has no hotels left.")
             if level < 4 and house_stock < 1:
                 raise ValueError("The bank has no houses left.")
-            levels[str(position)] = level + 1; p["cash"] -= build_cost
+            levels[str(position)] = level + 1
+            p["cash"] -= build_cost
+            room.setdefault("_lastBuildTurns", {})[group] = room["turn"]
             add_log(room, f"{p['name']} built {'a hotel' if level == 4 else 'a house'} on {room['board'][position]['name']} for {money(build_cost)}.", player_ids=(p["id"],))
             return
         if action == "sell_building":
