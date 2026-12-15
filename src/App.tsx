@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import type { User } from "firebase/auth";
 import { auth, authHeaders } from "./auth";
@@ -32,6 +32,7 @@ import "./placeArt.css";
 import "./boardWorlds.css";
 import { Dice, Pawn, TileMoment } from "./gameMotion";
 import { playTableSound, setTableSound, unlockTableSound } from "./tableSounds";
+import { useDeadlineClock } from "./useDeadlineClock";
 import {
   displayPlayerColor,
   END_TRACK,
@@ -129,7 +130,6 @@ function App() {
   const [tradeCounter, setTradeCounter] = useState<Trade | null>(null);
   const [dealsOpen, setDealsOpen] = useState(false);
   const [connected, setConnected] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   const [dark, setDark] = useState(
     () =>
       localStorage.getItem("monopoly-theme") === "dark" ||
@@ -163,10 +163,6 @@ function App() {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("monopoly-theme", dark ? "dark" : "light");
   }, [dark]);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -202,7 +198,10 @@ function App() {
   const purchaseTimer = useRef(0);
   const seenRoom = useRef("");
   const acceptRoom = useCallback((next: Room) => {
-    setRoom(next);
+    setRoom((previous) => previous?.code === next.code && previous.theme === next.theme
+      && previous.status === "playing" && next.status === "playing"
+      ? { ...next, board: previous.board ?? next.board }
+      : next);
     if (seenRoom.current !== next.code) {
       clearTimeout(purchaseTimer.current);
       setPurchase(null);
@@ -214,6 +213,7 @@ function App() {
     if (!event || seenEvent.current === event.id) return;
     seenEvent.current = event.id;
     motionTimers.current.forEach(clearTimeout);
+    motionTimers.current = [];
     setRolling(false);
     setMotionBusy(false);
     setLanding(null);
@@ -279,6 +279,10 @@ function App() {
   const [zoom, setZoom] = useState(1);
   const [expanded, setExpanded] = useState(false);
   const [selectedSpace, setSelectedSpace] = useState<number | null>(null);
+  const selectBoardSpace = useCallback((index: number) => {
+    setError("");
+    setSelectedSpace(index);
+  }, []);
   const socket = useRef<WebSocket | null>(null);
   const playerId = selfId;
   const [seatKey] = useState(() => {
@@ -733,9 +737,6 @@ function App() {
       )}
     </>
   );
-  const secondsLeft = room?.turnDeadline
-    ? Math.max(0, Math.ceil(room.turnDeadline - now / 1000))
-    : null;
   const moving = room?.phase === "moving" || motionBusy;
   const timerDeadline = connected && !moving && room?.status === "playing" && !currentPlayer?.bankrupt
     ? room.phase === "auction" && room.auction?.bidders.includes(playerId) && room.auction.highBidder !== playerId
@@ -1319,11 +1320,7 @@ function App() {
                     </span>
                     <span className="player-card-footer">
                       <AnimatedCash amount={p.cash} />
-                      {takingTurn && secondsLeft !== null && (
-                        <span className={`turn-countdown ${secondsLeft < 15 ? "urgent" : ""}`}>
-                          {secondsLeft}s
-                        </span>
-                      )}
+                      {takingTurn && room.turnDeadline && <TurnCountdown deadline={room.turnDeadline} />}
                     </span>
                   </button>
                 );
@@ -1390,7 +1387,6 @@ function App() {
                       players={room.players}
                       player={currentPlayer}
                       connected={connected}
-                      now={now}
                       onBid={(amount) => send("bid", { amount })}
                       onPass={() => send("pass_bid")}
                     />
@@ -1405,7 +1401,8 @@ function App() {
                         MONOPOLY<span>{theme.id === "companies" ? "Company Exchange" : theme.title}</span>
                       </div>
                       <div className="center-dice">
-                        <Dice values={room.dice} rolling={rolling} large />
+                        <Dice values={room.dice} rolling={rolling}
+                          startedAt={room.lastEvent?.kind === "roll" ? room.lastEvent.startedAt : undefined} large />
                         <span aria-live="polite">
                           {rolling
                             ? `${active?.name || "Player"} is rolling…`
@@ -1429,27 +1426,28 @@ function App() {
                     </div>
                   )}
                 </div>
-                {board.map((space, i) => (
-                  <BoardTile
-                    key={i}
-                    space={space}
-                    theme={theme.id}
-                    dark={dark}
-                    index={i}
-                    owned={room.owned || {}}
-                    current={moving ? undefined : room.currentPlayerId}
-                    selected={selectedSpace === i}
-                    buildings={room.buildings?.[String(i)] || 0}
-                    mortgaged={(room.mortgaged || []).includes(i)}
-                    purchased={purchase?.space === i}
-                    landed={landing?.to === i}
-                    players={room.players}
-                    onSelect={() => {
-                      setError("");
-                      setSelectedSpace(i);
-                    }}
-                  />
-                ))}
+                {board.map((space, i) => {
+                  const ownerIndex = room.players.findIndex((player) => player.id === room.owned?.[String(i)]);
+                  const owner = room.players[ownerIndex];
+                  return (
+                    <BoardTile
+                      key={i}
+                      space={space}
+                      theme={theme.id}
+                      dark={dark}
+                      index={i}
+                      ownerName={owner?.name}
+                      ownerColor={owner && displayPlayerColor(owner.color, ownerIndex)}
+                      active={!moving && active?.position === i}
+                      selected={selectedSpace === i}
+                      buildings={room.buildings?.[String(i)] || 0}
+                      mortgaged={room.mortgaged?.includes(i) ?? false}
+                      purchased={purchase?.space === i}
+                      landed={landing?.to === i}
+                      onSelect={selectBoardSpace}
+                    />
+                  );
+                })}
                 {moment && momentSpace !== undefined && (
                   <div className="board-moments">
                     <TileMoment key={moment.id} space={momentSpace} color={displayPlayerColor(momentOwner?.color)} purchase={!!purchase} />
@@ -1472,7 +1470,7 @@ function App() {
                       player={player}
                       index={index}
                       current={player.id === room.currentPlayerId}
-                      event={room.lastEvent}
+                      event={room.lastEvent?.playerId === player.id ? room.lastEvent : undefined}
                     />
                   ))}
                 </div>
@@ -1653,14 +1651,14 @@ const F1_SHORT_LABELS: Record<string, string> = {
   "Jail / Just Visiting": "Jail / Visiting",
 };
 
-function BoardTile({
+const BoardTile = memo(function BoardTile({
   space,
   theme,
   dark,
   index,
-  players,
-  owned,
-  current,
+  ownerName,
+  ownerColor,
+  active,
   selected,
   onSelect,
   buildings,
@@ -1672,18 +1670,17 @@ function BoardTile({
   theme: ThemeId;
   dark: boolean;
   index: number;
-  players: Player[];
-  owned: Record<string, string>;
-  current?: string | null;
+  ownerName?: string;
+  ownerColor?: string;
+  active: boolean;
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (index: number) => void;
   buildings: number;
   mortgaged: boolean;
   purchased: boolean;
   landed: boolean;
 }) {
   const corner = index % 10 === 0;
-  const owner = players.find((p) => p.id === owned[String(index)]);
   const color = GROUP_COLORS[space.group || ""] || space.color || "#e5dfcf";
   const { row, col } = gridPosition(index);
   const side = corner ? undefined : row === 1 ? "top" : row === 11 ? "bottom" : col === 1 ? "left" : "right";
@@ -1701,7 +1698,7 @@ function BoardTile({
   return (
     <button
       type="button"
-      className={`tile ${corner ? "corner" : "edge"} ${property ? "property-tile" : "special-tile"} ${space.type === "go" ? `go-tile go-${theme}` : ""} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${landed ? "landed-tile" : ""} ${players.some((p) => p.id === current && p.position === index) ? "active-tile" : ""}`}
+      className={`tile ${corner ? "corner" : "edge"} ${property ? "property-tile" : "special-tile"} ${space.type === "go" ? `go-tile go-${theme}` : ""} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${landed ? "landed-tile" : ""} ${active ? "active-tile" : ""}`}
       style={
         {
           "--tile-color": color,
@@ -1716,9 +1713,9 @@ function BoardTile({
       data-company-logo={logo ? logo[0] : undefined}
       data-circuit={circuit || undefined}
       data-landmark={landmark ? true : undefined}
-      onClick={onSelect}
-      title={[space.name, landmark?.landmark, owner?.name].filter(Boolean).join(" · ")}
-      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
+      onClick={() => onSelect(index)}
+      title={[space.name, landmark?.landmark, ownerName].filter(Boolean).join(" · ")}
+      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${ownerName ? `, owned by ${ownerName}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
       {landmark && (
@@ -1781,28 +1778,30 @@ function BoardTile({
           {mortgaged && <span className="tile-mortgage">MTG</span>}
         </div>
       )}
-      {owner && (
+      {ownerColor && (
         <span
           className="ownership-strip"
           aria-hidden="true"
-          style={
-            {
-              "--owner-color":
-                displayPlayerColor(owner.color, players.indexOf(owner)),
-            } as React.CSSProperties
-          }
+          style={{ "--owner-color": ownerColor } as React.CSSProperties}
         />
       )}
     </button>
   );
+});
+
+function TurnCountdown({ deadline }: { deadline: number }) {
+  const now = useDeadlineClock(deadline);
+  const secondsLeft = Math.max(0, Math.ceil(deadline - now / 1000));
+  return <span className={`turn-countdown ${secondsLeft < 15 ? "urgent" : ""}`}>{secondsLeft}s</span>;
 }
 
-function AnimatedCash({ amount }: { amount: number }) {
+const AnimatedCash = memo(function AnimatedCash({ amount }: { amount: number }) {
   const [display, setDisplay] = useState(amount);
   const previous = useRef(amount);
   useEffect(() => {
     const start = previous.current;
     previous.current = amount;
+    if (start === amount) return;
     let frame = 0;
     const startTime = performance.now();
     const tick = (now: number) => {
@@ -1824,6 +1823,6 @@ function AnimatedCash({ amount }: { amount: number }) {
       ${display.toLocaleString()}
     </strong>
   );
-}
+});
 
 export default App;

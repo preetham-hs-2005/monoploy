@@ -7,6 +7,24 @@ const axes: Axis[] = [0, 1, 2];
 const signs = [-1, 1];
 const turn = 2 * Math.PI;
 const camera = 7;
+let shadowSprite: HTMLCanvasElement | undefined;
+
+function dieShadow() {
+  if (shadowSprite) return shadowSprite;
+  const sprite = document.createElement("canvas");
+  sprite.width = 64;
+  sprite.height = 64;
+  const context = sprite.getContext("2d");
+  if (context) {
+    const shade = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+    shade.addColorStop(0, "#08080e");
+    shade.addColorStop(1, "#08080e00");
+    context.fillStyle = shade;
+    context.fillRect(0, 0, 64, 64);
+  }
+  shadowSprite = sprite;
+  return sprite;
+}
 const pipPositions = [
   [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8],
 ];
@@ -35,8 +53,8 @@ const dieFaces: Face[] = [
     pips: pipPositions[value - 1].map((index) => {
       const x = (index % 3 - 1) * 0.48;
       const y = (Math.floor(index / 3) - 1) * 0.48;
-      return Array.from({ length: 12 }, (_, point) => {
-        const angle = point * turn / 12;
+      return Array.from({ length: 10 }, (_, point) => {
+        const angle = point * turn / 10;
         return vector(axis as Axis, u, v, sign, x + .119 * Math.cos(angle), y + .119 * Math.sin(angle));
       });
     }),
@@ -107,46 +125,46 @@ function drawDie(ctx: CanvasRenderingContext2D, x: number, y: number, size: numb
   );
 
   const shadowWidth = size * (1.07 + lift * .46);
-  const shadowY = y + size * .82;
-  ctx.save();
-  ctx.translate(cx + size * .08, shadowY);
-  ctx.scale(1, .26);
-  const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, shadowWidth);
-  shade.addColorStop(0, `rgba(8, 8, 14, ${.46 - lift * .29})`);
-  shade.addColorStop(1, "rgba(8, 8, 14, 0)");
-  ctx.fillStyle = shade;
-  ctx.fillRect(-shadowWidth, -shadowWidth, shadowWidth * 2, shadowWidth * 2);
-  ctx.restore();
+  const shadowHeight = shadowWidth * .26;
+  ctx.globalAlpha = .46 - lift * .29;
+  ctx.drawImage(dieShadow(), cx + size * .08 - shadowWidth, y + size * .82 - shadowHeight,
+    shadowWidth * 2, shadowHeight * 2);
+  ctx.globalAlpha = 1;
 
   const project = (points: Vector[]) => {
-    ctx.beginPath();
-    points.forEach(([a, b, z], index) => {
+    for (let index = 0; index < points.length; index++) {
+      const [a, b, z] = rotate(points[index]);
       const perspective = camera / (camera - z);
       const px = cx + a * size * perspective;
       const py = cy + b * size * perspective;
       if (index === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
-    });
+    }
     ctx.closePath();
   };
 
-  const visible = dieFaces.map((face) => ({ face, normal: rotate(face.normal) }))
-    .filter(({ normal, face }) => normal[2] > (face.bevel ? .17 : .12))
-    .sort((a, b) => a.normal[2] - b.normal[2]);
+  const visible: { face: Face; normal: Vector }[] = [];
+  for (const face of dieFaces) {
+    const normal = rotate(face.normal);
+    if (normal[2] > (face.bevel ? .17 : .12)) visible.push({ face, normal });
+  }
+  visible.sort((a, b) => a.normal[2] - b.normal[2]);
 
   for (const { face, normal } of visible) {
     const light = Math.max(0, -.36 * normal[0] - .55 * normal[1] + .75 * normal[2]);
     const white = Math.min(254, Math.round((face.bevel ? 172 : 190) + 76 * light));
     const surface = `rgb(${white}, ${white}, ${Math.min(255, white + 4)})`;
-    project(face.vertices.map(rotate));
+    ctx.beginPath();
+    project(face.vertices);
     ctx.fillStyle = surface;
     ctx.strokeStyle = surface;
     ctx.lineWidth = 1;
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = "#19191f";
-    for (const pip of face.pips) {
-      project(pip.map(rotate));
+    if (face.pips.length) {
+      ctx.beginPath();
+      for (const pip of face.pips) project(pip);
       ctx.fill();
     }
   }

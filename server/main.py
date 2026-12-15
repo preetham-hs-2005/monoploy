@@ -180,15 +180,22 @@ class CreateRoom(BaseModel):
 class JoinRoom(CreateRoom):
     pass
 
-def save_rooms() -> None:
+def save_rooms(codes: set[str]) -> None:
     if db is not None:
-        for code, room in rooms.items():
-            db.collection("monopoly_rooms").document(code).set(room)
+        collection = db.collection("monopoly_rooms")
+        for code in codes:
+            collection.document(code).set(rooms[code])
         return
     DATA_DIR.mkdir(exist_ok=True)
     temp = DATA_FILE.with_suffix(".tmp")
     temp.write_text(json.dumps(rooms, ensure_ascii=False, indent=2), encoding="utf-8")
     temp.replace(DATA_FILE)
+
+async def persist_rooms(codes: set[str]) -> None:
+    if db is None:
+        save_rooms(codes)
+    else:
+        await asyncio.to_thread(save_rooms, codes)
 
 def safe_room(code: str) -> dict[str, Any]:
     room = rooms.get(code.upper())
@@ -1087,7 +1094,7 @@ async def create_room(data: CreateRoom, request: Request):
                 "_seatKeys": {data.playerId: data.seatKey}, "_accounts": {uid: data.playerId} if uid else {},
                 "_seatAccounts": {data.playerId: uid} if uid else {}}
         rooms[code] = room
-        save_rooms()
+        await persist_rooms({code})
         return {"room": public_room(room, data.playerId), "selfId": data.playerId}
 
 @app.post("/api/rooms/{code}/join")
@@ -1130,7 +1137,7 @@ async def join_room(code: str, data: JoinRoom, request: Request):
                 room.setdefault("_accounts", {})[uid] = player_id
                 room.setdefault("_seatAccounts", {})[player_id] = uid
             add_log(room, f"{name} joined the table.", player_ids=(player_id,))
-        save_rooms()
+        await persist_rooms({room["code"]})
     await broadcast(room["code"])
     return {"room": public_room(room, player_id), "selfId": player_id}
 
@@ -1175,7 +1182,7 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
                     card[clock] += max(0, time.time() - paused_at)
             else:
                 reset_deadline(room)
-        save_rooms()
+        await persist_rooms({room_code})
     await broadcast(room_code)
     try:
         while True:
@@ -1197,7 +1204,7 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
                     if key:
                         room.setdefault("_requestIds", []).append(key)
                         room["_requestIds"] = room["_requestIds"][-100:]
-                    save_rooms()
+                    await persist_rooms({room_code})
                 except (ValueError, TypeError, KeyError) as error:
                     rooms[room_code] = previous
                     await websocket.send_json({"type": "error", "message": str(error)})
@@ -1215,7 +1222,7 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
                 p["connected"] = any(connection_players.get(s) == playerId for s in connections.get(room_code, set()))
                 if not any(x.get("connected") for x in alive(room)):
                     room["_clockPausedAt"] = time.time()
-                save_rooms()
+                await persist_rooms({room_code})
         await broadcast(room_code)
 
 async def room_clock():
@@ -1257,7 +1264,8 @@ async def room_clock():
                     execute(room, pid, {"action": action})
                     reset_deadline(room, max(0, room.get("_revealAt", now) - now))
                     changed.append(code)
-            if changed:
-                save_rooms()
-        for code in set(changed):
+            changed_codes = set(changed)
+            if changed_codes:
+                await persist_rooms(changed_codes)
+        for code in changed_codes:
             await broadcast(code)
