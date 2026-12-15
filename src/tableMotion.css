@@ -21,6 +21,7 @@
 .die-tilt,
 .die-cube,
 .die-face {
+  inset: -.5px;
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
@@ -36,12 +37,11 @@
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   place-items: center;
   padding: 14%;
-  border-radius: 13%;
-  border: 1px solid #fff;
+  border: 1px solid #f2ece4;
   background: linear-gradient(145deg, #fffcf5 5%, #ece8e3 74%, #d5d1cb);
   box-shadow: inset 0 -2px 4px #6c625c30;
   backface-visibility: hidden;
-  transform: rotateX(var(--face-x, 0deg)) rotateY(var(--face-y, 0deg)) translateZ(calc(var(--die-size) / 2 - 1px));
+  transform: rotateX(var(--face-x, 0deg)) rotateY(var(--face-y, 0deg)) translateZ(calc(var(--die-size) / 2));
 }
 .die-face-2 { --face-y: 90deg; }
 .die-face-3 { --face-x: 90deg; }

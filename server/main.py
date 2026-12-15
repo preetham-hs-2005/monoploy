@@ -629,6 +629,22 @@ def require_turn(room: dict[str, Any], player_id: str, phase: str | None = None)
 
 def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -> None:
     action = packet.get("action")
+    if action == "remove_lobby_player":
+        if room["status"] != "lobby" or player_id != room["hostId"]:
+            raise ValueError("Only the host can remove players before the game starts.")
+        target_id = packet.get("targetId")
+        if not isinstance(target_id, str) or target_id == player_id:
+            raise ValueError("Choose another player to remove.")
+        target = player_by_id(room, target_id)
+        if not target:
+            raise ValueError("That player has already left the lobby.")
+        room["players"].remove(target)
+        room.get("_seatKeys", {}).pop(target_id, None)
+        account = room.get("_seatAccounts", {}).pop(target_id, None)
+        if account:
+            room.get("_accounts", {}).pop(account, None)
+        add_log(room, f"{target['name']} was removed from the lobby.")
+        return
     if action == "quit_game":
         quit_game(room, player_id)
         return
@@ -1159,19 +1175,20 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
             seatKey = str(handshake.get("seatKey", ""))
             uid = accounts.verify(handshake.get("idToken"))
         room_code = code.upper()
-        room = rooms.get(room_code)
-        owner = account_for_seat(room, playerId) if room else None
-        allowed = (uid == owner) if owner else bool(room and secrets.compare_digest(room.get("_seatKeys", {}).get(playerId, ""), seatKey))
-        if not room or not player_by_id(room, playerId) or not allowed:
-            await websocket.close(code=4401)
-            return
     except (HTTPException, asyncio.TimeoutError, ValueError):
         await websocket.close(code=4401)
         return
-    connections.setdefault(room_code, set()).add(websocket)
-    connection_players[websocket] = playerId
     async with lock:
-        player_by_id(room, playerId)["connected"] = True
+        room = rooms.get(room_code)
+        player = player_by_id(room, playerId) if room else None
+        owner = account_for_seat(room, playerId) if room else None
+        allowed = (uid == owner) if owner else bool(room and secrets.compare_digest(room.get("_seatKeys", {}).get(playerId, ""), seatKey))
+        if not player or not allowed:
+            await websocket.close(code=4401)
+            return
+        connections.setdefault(room_code, set()).add(websocket)
+        connection_players[websocket] = playerId
+        player["connected"] = True
         paused_at = room.pop("_clockPausedAt", None)
         if paused_at:
             if room["phase"] == "auction" and (auction := room.get("auction")):
@@ -1192,8 +1209,11 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
                 continue
             if packet.get("type") != "action":
                 continue
+            removed_sockets = []
             async with lock:
                 room = rooms[room_code]
+                if websocket not in connection_players or not player_by_id(room, playerId):
+                    return
                 action_id = packet.get("requestId")
                 key = f"{playerId}:{action_id}" if action_id else None
                 if key and key in room.get("_requestIds", []):
@@ -1205,10 +1225,18 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
                         room.setdefault("_requestIds", []).append(key)
                         room["_requestIds"] = room["_requestIds"][-100:]
                     await persist_rooms({room_code})
+                    if packet.get("action") == "remove_lobby_player":
+                        removed_sockets = [peer for peer in connections[room_code]
+                                           if connection_players.get(peer) == packet["targetId"]]
+                        for peer in removed_sockets:
+                            connections[room_code].discard(peer)
+                            connection_players.pop(peer, None)
                 except (ValueError, TypeError, KeyError) as error:
                     rooms[room_code] = previous
                     await websocket.send_json({"type": "error", "message": str(error)})
                     continue
+            if removed_sockets:
+                await asyncio.gather(*(peer.close(code=4403) for peer in removed_sockets), return_exceptions=True)
             await broadcast(room_code)
     except (WebSocketDisconnect, RuntimeError):
         pass

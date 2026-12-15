@@ -39,6 +39,42 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual([p['cash'] for p in self.room['players']],[2500,2500])
         self.assertAlmostEqual(self.room['turnDeadline']-time.time(),30,delta=2)
         with self.assertRaises(ValueError):game.execute(self.room,'host',{'action':'rename','name':'Midgame'})
+
+    def test_only_host_can_remove_another_player_from_the_lobby(self):
+        rejoin = f'/api/rooms/{self.code}/join'
+        self.client.post(rejoin, json=self.guest, headers={'Authorization': 'Bearer account-b'}).raise_for_status()
+        remove_guest = {'action': 'remove_lobby_player', 'targetId': 'guest'}
+        with self.assertRaisesRegex(ValueError, 'Only the host'):
+            game.execute(self.room, 'guest', {'action': 'remove_lobby_player', 'targetId': 'host'})
+        with self.assertRaisesRegex(ValueError, 'another player'):
+            game.execute(self.room, 'host', {'action': 'remove_lobby_player', 'targetId': 'host'})
+        game.execute(self.room, 'host', remove_guest)
+        self.assertEqual([p['id'] for p in self.room['players']], ['host'])
+        self.assertNotIn('guest', self.room['_seatKeys'])
+        self.assertNotIn('guest', self.room['_seatAccounts'])
+        self.assertNotIn('account-b', self.room['_accounts'])
+
+        self.client.post(rejoin, json=self.guest).raise_for_status()
+        game.execute(self.room, 'host', {'action': 'start'})
+        with self.assertRaisesRegex(ValueError, 'before the game starts'):
+            game.execute(self.room, 'host', remove_guest)
+
+    def test_remove_lobby_player_disconnects_the_guest_seat(self):
+        with self.client.websocket_connect(f'/ws/{self.code}') as host:
+            host.send_json({'type': 'authenticate', 'playerId': 'host', 'idToken': 'account-a'})
+            host.receive_json()
+            with self.client.websocket_connect(f'/ws/{self.code}') as guest:
+                guest.send_json({'type': 'authenticate', **self.guest})
+                guest.receive_json()
+                host.receive_json()
+                host.send_json({'type': 'action', 'action': 'remove_lobby_player', 'targetId': 'guest'})
+                self.assertEqual(guest.receive()['code'], 4403)
+                room = host.receive_json()['room']
+                self.assertEqual([p['id'] for p in room['players']], ['host'])
+            with self.client.websocket_connect(f'/ws/{self.code}') as removed:
+                removed.send_json({'type': 'authenticate', **self.guest})
+                self.assertEqual(removed.receive()['code'], 4401)
+
     def test_landing_is_hidden_until_pawn_arrives(self):
         game.execute(self.room,'host',{'action':'start'})
         with patch.object(game.random,'randint',side_effect=[1,2]):game.execute(self.room,'host',{'action':'roll'})

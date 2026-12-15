@@ -30,6 +30,7 @@ import "./tableTheme.css";
 import "./tableMotion.css";
 import "./placeArt.css";
 import "./boardWorlds.css";
+import "./lobby.css";
 import { Dice } from "./Dice";
 import { Pawn, TileMoment } from "./gameMotion";
 import { playTableSound, setTableSound, unlockTableSound } from "./tableSounds";
@@ -410,6 +411,16 @@ function App() {
         if (stopped || ws !== candidate) return;
         setConnected(false);
         setQuitPending(false);
+        if (event.code === 4403) {
+          if (localStorage.getItem("monopoly-last-room") === roomCode) {
+            localStorage.removeItem("monopoly-last-room");
+          }
+          history.replaceState({}, "", "/");
+          setCode("");
+          setRoom(null);
+          setError("The host removed you from the lobby.");
+          return;
+        }
         if (event.code === 4401) {
           setError(
             "Sign in to restore your account seat, or rejoin from the original guest browser.",
@@ -1001,9 +1012,7 @@ function App() {
           <div className="lobby-heading">
             <div className="eyebrow">PRIVATE GAME ROOM</div>
             <h1>
-              Waiting on your
-              <br />
-              <em>next big move.</em>
+              Waiting on your <em>next big move.</em>
             </h1>
             <p>Share the link. Pick your token. The world is almost yours.</p>
           </div>
@@ -1025,18 +1034,19 @@ function App() {
                     className={`seat ${p ? "occupied" : "empty"} ${p?.id === playerId ? "you" : ""}`}
                     key={p?.id || i}
                   >
+                    {p && p.id !== room.hostId && playerId === room.hostId && (
+                      <button type="button" className="seat-remove" aria-label={`Remove ${p.name} from lobby`}
+                        title={`Remove ${p.name}`} disabled={!connected}
+                        onClick={() => send("remove_lobby_player", { targetId: p.id })}>
+                        ×
+                      </button>
+                    )}
                     {p ? (
                       <>
                         <div
                           className="seat-token"
                           style={{
                             "--seat-color": displayPlayerColor(p.color, i),
-                            background: displayPlayerColor(p.color, i),
-                            borderRadius: "50%",
-                            width: 44,
-                            height: 44,
-                            display: "grid",
-                            placeItems: "center",
                           } as React.CSSProperties}
                         >
                           {i + 1}
@@ -1214,7 +1224,7 @@ function App() {
               </span>
               <button
                 className="primary-button start-button"
-                disabled={playerId !== room.hostId || room.players.length < 2}
+                disabled={!connected || playerId !== room.hostId || room.players.length < 2}
                 onClick={() => send("start")}
               >
                 {playerId === room.hostId
