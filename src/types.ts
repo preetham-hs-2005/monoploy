@@ -52,6 +52,7 @@ export type Debt = {
   creditorId?: string | null;
   amount: number;
   reason: string;
+  reconnectDeadline?: number;
 };
 export type ThemeId = "companies" | "f1" | "places";
 export const THEMES: {

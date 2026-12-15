@@ -1,0 +1,96 @@
+.game-toolbar {
+  grid-area: actions;
+  z-index: 60;
+  align-self: start;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.game-toolbar .game-menu { z-index: auto; }
+.game-theme-button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 20px/1 system-ui, sans-serif;
+}
+.game-theme-button:hover { background: var(--surface-alt); }
+.game-theme-button:focus-visible { outline: 2px solid var(--accent); }
+.table-options { display: grid; gap: 14px; }
+.board-column { container-type: inline-size; }
+.board-viewport.is-zoomed { max-height: min(var(--board-limit), 100cqw); }
+.board-viewport.is-zoomed .board-wrap { min-width: 0; }
+.action-rail .board-size-controls { padding-right: 84px; }
+
+@media (max-width: 1100px) {
+  .game-shell { padding: 6px clamp(5px, 1.3vw, 14px) 20px; }
+  .game-shell .game-layout {
+    --board-limit: min(1040px, max(600px, calc(100svh - 54px)));
+    grid-template-columns: minmax(150px, .65fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      "header header"
+      "board board"
+      "players actions";
+    gap: 8px clamp(8px, 2vw, 18px);
+    max-width: var(--board-limit);
+  }
+  .game-shell .game-toolbar { grid-area: header; }
+  .game-shell.board-focused .game-layout { --board-limit: min(1040px, 100vw); }
+  .game-shell .game-brand { margin: 0; }
+  .game-shell .action-rail { min-height: 0; }
+  .game-shell .action-rail .board-size-controls { padding-right: 0; }
+  .game-shell .table-rail { gap: 14px; }
+  .game-shell .live-table-feed {
+    flex: 0 1 auto;
+    min-height: 210px;
+    max-height: min(52vh, 430px);
+  }
+}
+
+@media (max-width: 660px) {
+  .game-shell .game-layout {
+    --board-limit: 100vw;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "header"
+      "board"
+      "players"
+      "actions"
+      "table-tools";
+    grid-template-rows: auto auto auto auto auto;
+  }
+  .game-shell .table-rail { display: contents; }
+  .game-shell .game-brand { grid-area: header; }
+  .game-shell .player-rail { grid-area: players; min-width: 0; }
+  .game-shell .table-options { grid-area: table-tools; }
+  .game-shell .player-cards {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(min(120px, 43%), 1fr);
+    gap: 6px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding: 2px;
+  }
+  .game-shell .player-cards .player-card {
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 4px 6px;
+    padding: 6px;
+  }
+  .game-shell .player-cards .player-token { width: 22px; height: 22px; }
+  .game-shell .player-cards .player-card-footer { padding-top: 4px; }
+  .game-shell .player-cards .player-card-footer .cash { font-size: 17px; }
+  .game-shell .player-rail > .section-kicker { margin-bottom: 2px; }
+  .game-shell .board-size-controls { align-self: end; }
+  .game-shell :is(.game-menu summary, .game-theme-button) {
+    width: 44px;
+    height: 44px;
+  }
+}

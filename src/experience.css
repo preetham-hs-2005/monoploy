@@ -511,6 +511,46 @@ html[data-theme="dark"] {
 .account-form .primary-button {
   font-size: 12px;
 }
+.google-signin {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 45px;
+  border-radius: 7px;
+  border: 1px solid #a8adb4;
+  background: #fff;
+  color: #252a31;
+  font:
+    500 14px Arial,
+    sans-serif;
+  margin: 15px 0 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.google-signin:hover:not(:disabled) {
+  background: #edf3fe;
+  border-color: #7e95c1;
+}
+.google-signin svg {
+  flex-shrink: 0;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 15px 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+.auth-divider:before,
+.auth-divider:after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
 .segmented {
   display: flex;
   gap: 4px;

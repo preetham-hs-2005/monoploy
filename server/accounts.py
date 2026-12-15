@@ -29,13 +29,19 @@ def request_uid(request):
 
 def profile(uid):
     if _db is not None:
-        return {**STATS, **(_db.collection("monopoly_profiles").document(uid).get().to_dict() or {})}
-    saved = json.loads(_path.read_text(encoding="utf-8")) if _path.exists() else {}
-    return {**STATS, **saved.get(uid, {})}
+        stored = _db.collection("monopoly_profiles").document(uid).get().to_dict() or {}
+    else:
+        saved = json.loads(_path.read_text(encoding="utf-8")) if _path.exists() else {}
+        stored = saved.get(uid, {})
+    stats = {key: stored.get(key, default) for key, default in STATS.items()}
+    stats["rentCollected"] = stats["rentCollected"] * 10 + stored.get("rentCollectedScaled", 0)
+    return stats
 
 def increment(uid, **changes):
     if not uid:
         return
+    if "rentCollected" in changes:
+        changes["rentCollectedScaled"] = changes.pop("rentCollected")
     if _db is not None:
         from google.cloud import firestore
         _db.collection("monopoly_profiles").document(uid).set({key: firestore.Increment(amount) for key, amount in changes.items()}, merge=True)
