@@ -46,8 +46,12 @@ export function gridPosition(index: number) {
   return { row: 41 - index, col: 1 };
 }
 
+export function isMovementEvent(kind?: string) {
+  return kind === "roll" || kind === "card_move" || kind === "jail_move";
+}
+
 export function movementSteps(event?: GameEvent | null) {
-  if (!event || (event.kind !== "roll" && event.kind !== "card_move")) return 0;
+  if (!event || !isMovementEvent(event.kind)) return 0;
   return (
     event.path?.length ??
     (event.teleport ? 1 : (event.to - event.from + 40) % 40)

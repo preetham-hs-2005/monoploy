@@ -5,7 +5,7 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import call, patch
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from . import main as game
@@ -122,6 +122,52 @@ class SessionFeatures(unittest.TestCase):
         game.execute(self.room, 'host', {'action': 'continue_card', 'cardId': second['id']})
         game.tick_board_card(self.room, second['closingAt'])
         self.assertEqual(self.room['players'][0]['cash'], 14000)
+
+    def test_pay_each_card_resumes_with_unpaid_recipients_after_settling_debt(self):
+        self.add_third_player()
+        self.assertEqual(self.client.post(f'/api/rooms/{self.code}/join', json={
+            'playerId': 'fourth', 'seatKey': 'f' * 32, 'name': 'Fourth',
+        }).status_code, 200)
+        game.execute(self.room, 'host', {'action': 'start'})
+        host, guest, third, fourth = self.room['players']
+        host.update(cash=750, position=7, properties=[5])
+        self.room['owned']['5'] = 'host'
+        with patch.object(game.random, 'choice', return_value=('Pay each player $500.', 'pay_each')):
+            game.land_on(self.room, host, 7)
+        card = self.room['pendingCard']
+        game.execute(self.room, 'host', {'action': 'continue_card', 'cardId': card['id']})
+        game.tick_board_card(self.room, card['closingAt'])
+        self.assertEqual(self.room['debt']['creditorId'], 'third')
+        self.assertEqual([guest['cash'], third['cash'], fourth['cash']], [15500, 15000, 15000])
+
+        game.execute(self.room, 'host', {'action': 'mortgage', 'space': 5})
+        game.execute(self.room, 'host', {'action': 'settle_debt'})
+        self.assertEqual([host['cash'], guest['cash'], third['cash'], fourth['cash']], [250, 15500, 15500, 15500])
+        self.assertIsNone(self.room['debt'])
+        self.assertEqual((self.room['phase'], self.room['currentPlayerId']), ('roll', 'guest'))
+
+    def test_third_failed_jail_roll_waits_for_bail_then_resolves_rent(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        host, guest = self.room['players']
+        host.update(cash=0, position=10, jailed=True, jailTurns=2, connected=True, properties=[5])
+        guest['properties'] = [11, 13, 14]
+        self.room['owned'] = {'5': 'host', '11': 'guest', '13': 'guest', '14': 'guest'}
+        self.room['buildings'] = {'11': 2, '13': 2, '14': 2}
+        with patch.object(game.random, 'randint', side_effect=[1, 3]):
+            game.execute(self.room, 'host', {'action': 'roll'})
+        self.assertEqual((host['cash'], host['position'], host['jailed']), (0, 10, True))
+        self.assertEqual((self.room['phase'], self.room['debt']['amount']), ('debt', 500))
+        self.assertEqual(self.room['lastEvent']['path'], [])
+
+        game.tick_room(self.room, self.room['_revealAt'] + .01)
+        game.execute(self.room, 'host', {'action': 'mortgage', 'space': 5})
+        game.execute(self.room, 'host', {'action': 'settle_debt'})
+        self.assertEqual((host['cash'], host['position'], host['jailed']), (500, 14, False))
+        self.assertEqual((self.room['lastEvent']['kind'], self.room['lastEvent']['path']), ('jail_move', [11, 12, 13, 14]))
+        self.assertEqual(game.public_room(self.room)['phase'], 'moving')
+        game.tick_room(self.room, self.room['_revealAt'] + .01)
+        self.assertEqual((self.room['phase'], self.room['debt']['creditorId'], self.room['debt']['amount']),
+                         ('debt', 'guest', 1500))
 
     def test_alternative_boards_share_card_purchase_auction_and_trade_flow(self):
         examples = [('f1', 'Las Vegas', 'Monaco', 'Safety Car'), ('places', 'Marrakesh', 'Paris', 'Atlantic Rail')]
@@ -275,6 +321,27 @@ class SessionFeatures(unittest.TestCase):
         self.assertTrue(any('stays with the Bank' in entry for entry in self.room['log']))
         self.assertEqual((self.room['phase'], self.room['currentPlayerId']), ('roll', 'guest'))
 
+    def test_auction_reconnect_preserves_remaining_time_even_after_restart(self):
+        self.start_test_auction()
+        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 600})
+        now = time.time()
+        paused_at = now - 60
+        self.room['_clockPausedAt'] = paused_at
+        self.room['auction']['deadline'] = paused_at + 2
+
+        async def restart():
+            async with game.lifespan(game.app):
+                self.assertEqual(self.room['auction']['deadline'], paused_at + 2)
+                self.assertEqual(self.room['_clockPausedAt'], paused_at)
+
+        asyncio.run(restart())
+        with patch.object(game.time, 'time', return_value=now):
+            with self.client.websocket_connect(f'/ws/{self.code}') as host:
+                host.send_json({'type': 'authenticate', 'playerId': 'host', 'idToken': 'account-a'})
+                auction = host.receive_json()['room']['auction']
+                self.assertEqual(auction['deadline'], now + 2)
+                self.assertEqual(auction['highBidder'], 'guest')
+
     def add_third_player(self):
         response = self.client.post(f'/api/rooms/{self.code}/join', json={
             'playerId': 'third', 'seatKey': 't' * 32, 'name': 'Third',
@@ -372,6 +439,60 @@ class SessionFeatures(unittest.TestCase):
             db.collection.return_value.document.assert_called_once_with(self.code)
             db.collection.return_value.document.return_value.delete.assert_called_once_with()
             self.assertEqual(rooms, {})
+
+    def test_existing_websocket_cannot_revive_expired_lobby(self):
+        with self.client.websocket_connect(f'/ws/{self.code}') as host:
+            host.send_json({'type': 'authenticate', 'playerId': 'host', 'idToken': 'account-a'})
+            self.assertEqual(host.receive_json()['type'], 'state')
+            due = time.time() - game.LOBBY_IDLE_SECONDS - 1
+            self.room['_lobbyActiveAt'] = due
+            self.assertEqual(self.client.get(f'/api/rooms/{self.code}').status_code, 404)
+            host.send_json({'type': 'action', 'action': 'rename', 'name': 'Still here'})
+            with self.assertRaises(WebSocketDisconnect) as closed:
+                host.receive_json()
+            self.assertEqual(closed.exception.code, 4404)
+        self.assertEqual(self.room['_lobbyActiveAt'], due)
+        self.assertEqual(self.room['players'][0]['name'], 'Host')
+        self.assertEqual(self.client.get(f'/api/rooms/{self.code}').status_code, 404)
+
+    def test_disconnected_insolvent_debtor_goes_bankrupt_after_grace_period(self):
+        self.add_third_player()
+        game.execute(self.room, 'host', {'action': 'start'})
+        host, guest, _ = self.room['players']
+        host['cash'] = 0
+        guest['connected'] = True
+        game.transfer_or_bankrupt(self.room, host, 2000, None, 'for tax')
+        now = time.time()
+        self.assertTrue(game.tick_room(self.room, now))
+        deadline = now + game.DEBT_RECONNECT_SECONDS
+        self.assertEqual(self.room['debt']['reconnectDeadline'], deadline)
+        self.assertFalse(game.tick_room(self.room, deadline - 1))
+        self.assertTrue(game.tick_room(self.room, deadline))
+        self.assertTrue(host['bankrupt'])
+        self.assertEqual((self.room['phase'], self.room['currentPlayerId']), ('roll', 'guest'))
+
+    def test_offline_debt_only_times_out_while_other_players_can_play(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        host, guest = self.room['players']
+        game.transfer_or_bankrupt(self.room, host, 20000, guest, 'in rent to Guest')
+        now = time.time()
+        game.tick_room(self.room, now)
+        self.assertNotIn('reconnectDeadline', self.room['debt'])
+        guest['connected'] = True
+        game.tick_room(self.room, now + 10)
+        deadline = self.room['debt']['reconnectDeadline']
+
+        with self.client.websocket_connect(f'/ws/{self.code}') as socket:
+            socket.send_json({'type': 'authenticate', 'playerId': 'host', 'idToken': 'account-a'})
+            state = socket.receive_json()['room']
+            self.assertNotIn('reconnectDeadline', state['debt'])
+            self.assertFalse(game.tick_room(self.room, deadline + 1))
+
+        game.tick_room(self.room, deadline + 2)
+        host['cash'] = 21000
+        game.tick_room(self.room, self.room['debt']['reconnectDeadline'])
+        self.assertEqual((host['cash'], guest['cash']), (1000, 35000))
+        self.assertEqual((self.room['phase'], self.room['currentPlayerId']), ('roll', 'guest'))
 
     def test_reconnecting_resets_the_abandonment_clock(self):
         game.execute(self.room, 'host', {'action': 'start'})
@@ -483,6 +604,32 @@ class SessionFeatures(unittest.TestCase):
         asyncio.run(run_clock())
         self.assertEqual(self.room['currentPlayerId'],'guest')
         self.assertEqual(self.room['phase'],'roll')
+
+    def test_room_clock_retries_failed_save_and_keeps_other_rooms_running(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        now = time.time()
+        self.room['players'][0]['connected'] = True
+        self.room.update(phase='end', _revealAt=now)
+        other = {**deepcopy(self.room), 'code': 'OTHER', '_revealAt': now + 2.5}
+        self.save.reset_mock()
+        self.save.side_effect = [OSError('temporary write failure'), None, None]
+        ticks = 0
+
+        async def next_tick(_):
+            nonlocal ticks
+            ticks += 1
+            if ticks == 4:
+                raise asyncio.CancelledError
+
+        with patch.object(game, 'rooms', {self.code: self.room, 'OTHER': other}), \
+             patch.object(game.asyncio, 'sleep', side_effect=next_tick), \
+             patch.object(game.time, 'time', side_effect=lambda: now + ticks), \
+             patch.object(game, 'broadcast') as broadcast, self.assertLogs(game.logger, level='ERROR'):
+            with self.assertRaises(asyncio.CancelledError):
+                asyncio.run(game.room_clock())
+        self.assertEqual(self.save.call_count, 3)
+        self.assertEqual(broadcast.await_args_list, [call(self.code), call('OTHER')])
+        self.assertEqual((self.room['turn'], other['turn']), (2, 2))
     def test_empty_table_pauses_instead_of_playing_without_people(self):
         game.execute(self.room,'host',{'action':'settings','startingCash':15000,'turnSeconds':30})
         game.execute(self.room,'host',{'action':'start'})

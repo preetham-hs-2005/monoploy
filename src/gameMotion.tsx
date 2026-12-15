@@ -10,6 +10,7 @@ import {
   movementStepMs,
   gridPosition,
   movementSteps,
+  isMovementEvent,
 } from "./motion";
 import type { GameEvent } from "./motion";
 export type { GameEvent } from "./motion";
@@ -149,7 +150,7 @@ export function Pawn({
     let timer = 0;
     const advance = () => {
       const elapsed = Date.now() - start;
-      if ((kind !== "roll" && kind !== "card_move") || actor !== player.id || !stepMs || !path.length || elapsed >= lead + path.length * stepMs) {
+      if (!isMovementEvent(kind) || actor !== player.id || !stepMs || !path.length || elapsed >= lead + path.length * stepMs) {
         setPosition(player.position);
         setMoving(false);
         return;

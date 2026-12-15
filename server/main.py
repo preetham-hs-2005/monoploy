@@ -17,6 +17,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, Request
 from fastapi.middleware.cors import CORSMiddleware
+from google.api_core.exceptions import GoogleAPIError
 from pydantic import BaseModel, Field
 
 if __package__:
@@ -45,6 +46,7 @@ JAIL_BAIL = 500
 AUCTION_BID_INCREMENT = 10
 LOBBY_IDLE_SECONDS = 60 * 60
 CLOSED_ROOM_SECONDS = 24 * 60 * 60
+DEBT_RECONNECT_SECONDS = 120
 PAWN_COLORS = ["#db4771", "#357ce0", "#e5a524", "#8653ca", "#159d82", "#ed793e", "#29bed0", "#8794a7"]
 
 COLORS = {
@@ -181,6 +183,7 @@ def load_rooms() -> dict[str, dict[str, Any]]:
         room.setdefault("_lobbyActiveAt", now)
         if room["status"] == "playing":
             room.setdefault("_abandonedAt", now)
+            room.setdefault("_clockPausedAt", now)
         elif room["status"] == "finished":
             room.setdefault("_finishedAt", now)
         owned = room.get("owned", {})
@@ -210,15 +213,16 @@ async def lifespan(app):
             if "deadline" not in auction:
                 room["currentPlayerId"] = room.pop("auctionOwner", None) or room["currentPlayerId"]
                 auction["bidders"] = [p["id"] for p in alive(room)]
+                refresh_auction_clock(auction, time.time())
             auction["openingBid"] = room["board"][auction["space"]]["price"]
             leader = player_by_id(room, auction["highBidder"])
             if leader and auction["highBid"] < auction["openingBid"]:
                 auction.update(highBid=0, highBidder=None, bidders=[p["id"] for p in alive(room)])
             elif not leader or leader["cash"] < auction["highBid"]:
                 auction.update(highBid=0, highBidder=None)
-            refresh_auction_clock(auction, time.time())
+            auction.setdefault("duration", AUCTION_SECONDS)
             room["turnDeadline"] = None
-            room["_clockPausedAt"] = time.time()
+            room.setdefault("_clockPausedAt", time.time())
     task = asyncio.create_task(room_clock())
     yield
     task.cancel()
@@ -435,7 +439,7 @@ def transfer_or_bankrupt(room: dict[str, Any], payer: dict[str, Any], amount: in
     payer["cash"] -= amount
     if creditor:
         creditor["cash"] += amount
-        if "rent" in why: accounts.increment(room.get("_seatAccounts", {}).get(creditor["id"]), rentCollected=amount)
+        if why.startswith("in rent to "): accounts.increment(room.get("_seatAccounts", {}).get(creditor["id"]), rentCollected=amount)
     add_log(room, f"{payer['name']} pays {money(amount)} {why}.", player_ids=involved)
 
 def land_on(room: dict[str, Any], player: dict[str, Any], dice_total: int) -> None:
@@ -476,9 +480,47 @@ CARD_MOVEMENT_LEAD_SECONDS = .25
 CARD_STEP_SECONDS = .50
 LONG_CARD_STEP_SECONDS = .36
 
+def pay_card_recipients(room, player):
+    recipients = room["_cardPaymentRecipients"]
+    while recipients:
+        other = player_by_id(room, recipients.pop(0))
+        if other and not other.get("bankrupt"):
+            transfer_or_bankrupt(room, player, 500, other, f"to {other['name']} by card")
+            if room.get("debt"):
+                break
+    if not recipients:
+        room.pop("_cardPaymentRecipients")
+
+
+def start_follow_up_movement(room, player, before, kind, path, now, *, teleport=False):
+    step_seconds = LONG_CARD_STEP_SECONDS if len(path) > 12 else CARD_STEP_SECONDS
+    duration = CARD_MOVEMENT_LEAD_SECONDS + len(path) * step_seconds + .2
+    destination = player["position"]
+    room["lastEvent"] = {
+        "id": str(uuid.uuid4()), "kind": kind, "playerId": player["id"],
+        "from": player_by_id(before, player["id"])["position"], "to": destination, "space": destination,
+        "path": path, "teleport": teleport, "startedAt": now, "movementAt": now + CARD_MOVEMENT_LEAD_SECONDS,
+        "stepSeconds": step_seconds, "revealAt": now + duration,
+    }
+    room["_beforeRoll"] = before
+    room["_revealAt"] = now + duration
+    if room["phase"] == "card":
+        room["pendingCard"]["deadline"] = board_card_deadline(room, room["_revealAt"])
+    reset_deadline(room, duration)
+
+
+def leave_jail_after_roll(room, player, dice_total):
+    player.update(jailed=False, jailTurns=0, position=10 + dice_total)
+    land_on(room, player, dice_total)
+
+
 def board_card_deadline(room, revealed_at):
     seconds = room.get("settings", {}).get("turnSeconds", 0)
     return revealed_at + seconds if seconds else None
+
+
+def snapshot_room(room):
+    return deepcopy({key: value for key, value in room.items() if not key.startswith("_")})
 
 def draw_board_card(room, player, position, deck, dice_total):
     message, value = random.choice(CHANCE if deck == "chance" else CHEST)
@@ -494,7 +536,7 @@ def draw_board_card(room, player, position, deck, dice_total):
     add_log(room, f"{player['name']} drew a {room['board'][position]['name']} card.", player_ids=(player["id"],))
 
 def resolve_board_card(room, now):
-    before = deepcopy({key: value for key, value in room.items() if not key.startswith("_")})
+    before = snapshot_room(room)
     card = room.pop("pendingCard")
     effect = room.pop("_cardEffect")
     player = player_by_id(room, card["playerId"])
@@ -524,11 +566,8 @@ def resolve_board_card(room, now):
     elif value == "get_out":
         player["getOutCards"] = player.get("getOutCards", 0) + 1
     elif value == "pay_each":
-        for other in alive(room):
-            if other["id"] != player["id"]:
-                transfer_or_bankrupt(room, player, 500, other, f"to {other['name']} by card")
-                if room.get("debt"):
-                    break
+        room["_cardPaymentRecipients"] = [other["id"] for other in alive(room) if other["id"] != player["id"]]
+        pay_card_recipients(room, player)
     elif isinstance(value, int):
         if value < 0:
             transfer_or_bankrupt(room, player, -value, None, "by card")
@@ -536,23 +575,15 @@ def resolve_board_card(room, now):
             player["cash"] += value
             add_log(room, f"{player['name']} collected {money(value)} by card.", player_ids=(player["id"],))
 
-    event = {"id": str(uuid.uuid4()), "kind": "card_move" if path else "card_resolved",
-             "playerId": player["id"], "from": old_position, "to": player["position"], "path": path,
-             "space": player["position"], "teleport": value == "jail"}
     if path:
-        step_seconds = LONG_CARD_STEP_SECONDS if len(path) > 12 else CARD_STEP_SECONDS
-        movement_at = now + CARD_MOVEMENT_LEAD_SECONDS
-        duration = CARD_MOVEMENT_LEAD_SECONDS + len(path) * step_seconds + .2
-        event.update(startedAt=now, movementAt=movement_at, stepSeconds=step_seconds, revealAt=now + duration)
-        room["_beforeRoll"] = before
-        room["_revealAt"] = event["revealAt"]
-        if room["phase"] == "card":
-            room["pendingCard"]["deadline"] = board_card_deadline(room, event["revealAt"])
+        start_follow_up_movement(room, player, before, "card_move", path, now, teleport=value == "jail")
     else:
-        duration = 0
-    room["lastEvent"] = event
-    reset_deadline(room, duration)
-    if not path:
+        room["lastEvent"] = {
+            "id": str(uuid.uuid4()), "kind": "card_resolved", "playerId": player["id"],
+            "from": old_position, "to": player["position"], "path": [],
+            "space": player["position"], "teleport": value == "jail",
+        }
+        reset_deadline(room)
         advance_completed_turn(room)
 
 def tick_board_card(room, now):
@@ -688,6 +719,8 @@ def quit_game(room: dict[str, Any], player_id: str) -> None:
     if room["status"] == "finished":
         room.update(auction=None, debt=None, pendingSpace=None, pendingCard=None)
         room.pop("_cardEffect", None)
+        room.pop("_cardPaymentRecipients", None)
+        room.pop("_jailReleaseRoll", None)
         room.pop("_bankAuctions", None)
         return
 
@@ -713,6 +746,8 @@ def quit_game(room: dict[str, Any], player_id: str) -> None:
         room["debt"] = None
         room["pendingCard"] = None
         room.pop("_cardEffect", None)
+        room.pop("_cardPaymentRecipients", None)
+        room.pop("_jailReleaseRoll", None)
         queue.update(phase="roll", pendingSpace=None, timeLeft=None)
         next_player = player_by_id(room, room["currentPlayerId"])
         add_log(room, f"{next_player['name']}'s turn.", player_ids=(next_player["id"],))
@@ -825,12 +860,22 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if action == "settle_debt":
             if p["cash"] < debt["amount"]:
                 raise ValueError(f"You still need {money(debt['amount'] - p['cash'])} to settle this debt.")
+            jail_roll = room.pop("_jailReleaseRoll", None)
+            before_move = snapshot_room(room) if jail_roll else None
             p["cash"] -= debt["amount"]
             if creditor:
                 creditor["cash"] += debt["amount"]
-                if 'rent' in debt.get('reason',''): accounts.increment(room.get('_seatAccounts',{}).get(creditor['id']),rentCollected=debt['amount'])
+                if debt["reason"].startswith("in rent to "):
+                    accounts.increment(account_for_seat(room, creditor["id"]), rentCollected=debt["amount"])
             room["debt"] = None; room["phase"] = "end"
             add_log(room, f"{p['name']} settled the debt for {money(debt['amount'])}.", player_ids=(p["id"],))
+            if jail_roll:
+                leave_jail_after_roll(room, p, jail_roll)
+                start_follow_up_movement(room, p, before_move, "jail_move", list(range(11, 11 + jail_roll)), time.time())
+            elif "_cardPaymentRecipients" in room:
+                pay_card_recipients(room, p)
+                if room["debt"] and "reconnectDeadline" in debt:
+                    room["debt"]["reconnectDeadline"] = debt["reconnectDeadline"]
             return
         if creditor:
             creditor["cash"] += p["cash"]
@@ -842,6 +887,8 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             return_deeds_to_bank(room, player_id)
         p["cash"] = 0; p["properties"] = []; p["bankrupt"] = True
         room["debt"] = None
+        room.pop("_cardPaymentRecipients", None)
+        room.pop("_jailReleaseRoll", None)
         add_log(room, f"{p['name']} went bankrupt.", player_ids=(p["id"],))
         cancel_trade_for_departure(room, p)
         finish_if_one_left(room)
@@ -953,19 +1000,20 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         if p.get("jailed"):
             d1, d2 = random.randint(1, 6), random.randint(1, 6)
             room["dice"] = [d1, d2]
+            room["extraRoll"] = False
             if d1 == d2:
-                p["jailed"] = False; p["jailTurns"] = 0; p["position"] = (10 + d1 + d2) % 40
                 add_log(room, f"{p['name']} rolled doubles to leave Jail.", player_ids=(p["id"],))
-                land_on(room, p, d1 + d2)
+                leave_jail_after_roll(room, p, d1 + d2)
             else:
                 p["jailTurns"] = p.get("jailTurns", 0) + 1
                 if p["jailTurns"] >= 3:
-                    p["cash"] -= JAIL_BAIL; p["jailed"] = False; p["position"] = (10 + d1 + d2) % 40
-                    add_log(room, f"{p['name']} pays {money(JAIL_BAIL)} and leaves Jail.", player_ids=(p["id"],))
-                    land_on(room, p, d1 + d2)
+                    transfer_or_bankrupt(room, p, JAIL_BAIL, None, "to leave Jail")
+                    if room["debt"]:
+                        room["_jailReleaseRoll"] = d1 + d2
+                    else:
+                        leave_jail_after_roll(room, p, d1 + d2)
                 else:
                     room["phase"] = "end"; add_log(room, f"{p['name']} stays in Jail ({p['jailTurns']}/3).", player_ids=(p["id"],))
-            room["extraRoll"] = False
             return
         d1, d2 = random.randint(1, 6), random.randint(1, 6)
         room["dice"] = [d1, d2]
@@ -1147,7 +1195,7 @@ def advance_completed_turn(room: dict[str, Any]) -> bool:
 def execute(room, player_id, packet):
     if time.time() < room.get("_revealAt", 0):
         raise ValueError("Wait for the pawn to finish moving.")
-    before = deepcopy({k: v for k, v in room.items() if not k.startswith("_")})
+    before = snapshot_room(room)
     old_player = deepcopy(player_by_id(room, player_id))
     old_turn = room.get("turn")
     apply_action(room, player_id, packet)
@@ -1320,13 +1368,19 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
         if not player.get("bankrupt"):
             room.pop("_abandonedAt", None)
             paused_at = room.pop("_clockPausedAt", None)
+        debt = room.get("debt")
+        if debt and debt["payerId"] == playerId:
+            debt.pop("reconnectDeadline", None)
         if paused_at:
+            now = time.time()
+            if debt and "reconnectDeadline" in debt:
+                debt["reconnectDeadline"] = now + max(0, debt["reconnectDeadline"] - paused_at)
             if room["phase"] == "auction" and (auction := room.get("auction")):
-                refresh_auction_clock(auction, time.time())
+                auction["deadline"] = now + max(0, auction["deadline"] - paused_at)
             elif room["phase"] == "card" and (card := room.get("pendingCard")):
                 clock = "closingAt" if card.get("closingAt") else "deadline"
                 if card.get(clock) is not None:
-                    card[clock] += max(0, time.time() - paused_at)
+                    card[clock] += max(0, now - paused_at)
             else:
                 reset_deadline(room)
         save_rooms()
@@ -1342,7 +1396,10 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
             removed_sockets = []
             async with lock:
                 room = rooms.get(room_code)
-                if room is None or websocket not in connection_players:
+                if websocket not in connection_players:
+                    return
+                if room is None or room_has_expired(room, time.time()):
+                    await websocket.close(code=4404)
                     return
                 action_id = packet.get("requestId")
                 key = f"{playerId}:{action_id}" if action_id else None
@@ -1384,52 +1441,78 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
         if disconnected:
             await broadcast(room_code)
 
+def tick_disconnected_debt(room, now):
+    debt = room["debt"]
+    payer = player_by_id(room, debt["payerId"])
+    if payer["connected"]:
+        return debt.pop("reconnectDeadline", None) is not None
+    deadline = debt.get("reconnectDeadline")
+    if deadline is None:
+        debt["reconnectDeadline"] = now + DEBT_RECONNECT_SECONDS
+        return True
+    if now < deadline:
+        return False
+    action = "settle_debt" if payer["cash"] >= debt["amount"] else "declare_bankruptcy"
+    add_log(room, f"{payer['name']}'s reconnect time expired. The table continues automatically.", player_ids=(payer["id"],))
+    execute(room, payer["id"], {"action": action})
+    return True
+
+
+def tick_room(room, now):
+    revealed = bool(room.get("_revealAt"))
+    if revealed:
+        if now < room["_revealAt"]:
+            return False
+        room.pop("_revealAt")
+        room.pop("_beforeRoll", None)
+    if room["status"] != "playing":
+        return revealed
+    if not any(p.get("connected") for p in alive(room)):
+        changed = revealed or "_clockPausedAt" not in room or "_abandonedAt" not in room
+        room.setdefault("_clockPausedAt", now)
+        room.setdefault("_abandonedAt", now)
+        return changed
+    if advance_completed_turn(room):
+        return True
+    if room["phase"] == "card" and room.get("pendingCard"):
+        return tick_board_card(room, now) or revealed
+    if room["phase"] == "auction" and room.get("auction"):
+        if expire_auction(room, now):
+            advance_completed_turn(room)
+            return True
+        return revealed
+    if room["phase"] == "debt" and room.get("debt"):
+        return tick_disconnected_debt(room, now) or revealed
+    if room.get("turnDeadline") and now >= room["turnDeadline"]:
+        action = {"roll": "roll", "buy": "decline"}.get(room["phase"])
+        if action:
+            pid = room["currentPlayerId"]
+            add_log(room, f"{player_by_id(room, pid)['name']}'s timer expired. The table continues automatically.", player_ids=(pid,))
+            execute(room, pid, {"action": action})
+            reset_deadline(room, max(0, room.get("_revealAt", now) - now))
+            return True
+    return revealed
+
+
 async def room_clock():
     next_expiry_check = 0
+    next_save_retry = 0
+    needs_save = False
     while True:
         await asyncio.sleep(.2)
-        changed = []
         expired_sockets = []
         async with lock:
             now = time.time()
-            for code, room in rooms.items():
-                if room.get("_revealAt"):
-                    if now < room["_revealAt"]:
-                        continue
-                    room.pop("_revealAt", None)
-                    room.pop("_beforeRoll", None)
-                    changed.append(code)
-                if room["status"] == "playing" and not any(p.get("connected") for p in alive(room)):
-                    if not room.get("_clockPausedAt"):
-                        room["_clockPausedAt"] = now
-                        changed.append(code)
-                    if "_abandonedAt" not in room:
-                        room["_abandonedAt"] = now
-                        changed.append(code)
-                    continue
-                if advance_completed_turn(room):
-                    changed.append(code)
-                    continue
-                if room["phase"] == "card" and room.get("pendingCard"):
-                    if tick_board_card(room, now):
-                        changed.append(code)
-                    continue
-                if room["phase"] == "auction" and room.get("auction"):
-                    if expire_auction(room, now):
-                        advance_completed_turn(room)
-                        changed.append(code)
-                    continue
-                if room["status"] != "playing" or not room.get("turnDeadline") or now < room["turnDeadline"]:
-                    continue
-                action = {"roll": "roll", "buy": "decline"}.get(room["phase"])
-                if action:
-                    pid = room["currentPlayerId"]
-                    add_log(room, f"{player_by_id(room, pid)['name']}'s timer expired. The table continues automatically.", player_ids=(pid,))
-                    execute(room, pid, {"action": action})
-                    reset_deadline(room, max(0, room.get("_revealAt", now) - now))
-                    changed.append(code)
-            if changed:
-                save_rooms()
+            changed = [code for code, room in rooms.items() if tick_room(room, now)]
+            needs_save = needs_save or bool(changed)
+            if needs_save and now >= next_save_retry:
+                try:
+                    save_rooms()
+                except (OSError, GoogleAPIError):
+                    next_save_retry = now + 1
+                    logger.exception("Could not save room clock changes. Retrying.")
+                else:
+                    needs_save = False
             if now >= next_expiry_check:
                 next_expiry_check = now + 30
                 try:

@@ -41,6 +41,7 @@ import {
   movementStepMs,
   gridPosition,
   movementSteps,
+  isMovementEvent,
 } from "./motion";
 import type { GameEvent } from "./gameMotion";
 
@@ -221,7 +222,7 @@ function App() {
     setRolling(false);
     setMotionBusy(false);
     setLanding(null);
-    if (event.kind === "roll" || event.kind === "card_move") {
+    if (isMovementEvent(event.kind)) {
       const lead = movementLead(event);
       const stepMs = movementStepMs(event);
       clearTimeout(purchaseTimer.current);
@@ -1650,7 +1651,14 @@ function App() {
                 )}
                 {room.phase === "buy" && <h2>{activeName} is considering {purchaseDeed?.name || "a property"}.</h2>}
                 {room.phase === "card" && <h2>{activeName} is reading a card.</h2>}
-                {room.phase === "debt" && <h2>{activeName} has a payment to resolve.</h2>}
+                {room.phase === "debt" && (
+                  <>
+                    <h2>{activeName} has a payment to resolve.</h2>
+                    {room.debt?.reconnectDeadline != null && (
+                      <p>Waiting for them to reconnect. The game continues in {Math.max(0, Math.ceil(room.debt.reconnectDeadline - now / 1000))}s.</p>
+                    )}
+                  </>
+                )}
                 {room.phase === "end" && <h2>Finishing the turn…</h2>}
               </div>
             )}

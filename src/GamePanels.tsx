@@ -127,7 +127,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         ],
         [
           "Timer & reconnects",
-          "The server runs the turn timer. At expiry it rolls, auctions an unbought property or ends a resolved turn. Auctions have a separate 25-second inactivity timer that restarts after each bid. Debt resolution is not timed. A disconnected player keeps their seat. Sign in to recover it on another device.",
+          "The server runs the turn timer. At expiry it rolls, auctions an unbought property or ends a resolved turn. Auctions have a separate 25-second inactivity timer that restarts after each bid. If a player who owes money disconnects while others are still at the table, they have two minutes to reconnect. After that, the server pays from their available cash or declares them bankrupt. Sign in to recover your seat on another device.",
         ],
       ].map(([title, body]) => (
         <section className="rule-entry" key={title}>

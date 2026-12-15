@@ -48,6 +48,7 @@ Once the API service and project access are ready, set `VITE_WS_URL` in `.env.pr
 - The game log shows the newest event at the bottom with a label and color. The theme and sound controls are available in the game, and reduced-motion preferences limit decorative effects.
 - Refreshing restores a guest seat in the same browser. Signed-in players can recover their seat across devices. **Quit game** returns the player home, while **Quit & spectate** keeps the live board open. Both return the player’s assets to the Bank.
 - Unstarted lobbies expire after one hour without a lobby action or a new player. An in-progress game expires after 24 hours with no active player connected. Finished games expire after 24 hours.
+- If a player disconnects while resolving a debt and another active player stays connected, they have two minutes to reconnect. After that, the server pays from the player's available cash or declares them bankrupt so the game can continue.
 - Turns advance automatically after the space and any purchase, auction, card, or payment are resolved. Doubles still give the current player another roll.
 - The game includes GO salary, rent, taxes, doubles, jail, mortgages, houses and hotels, and bankruptcy. The card decks are shortened and some bankruptcy rules are simplified.
 
