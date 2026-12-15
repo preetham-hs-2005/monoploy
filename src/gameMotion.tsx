@@ -1,11 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { drawDice } from "./diceRender";
 
 import {
   displayPlayerColor,
   END_TRACK,
-  ROLL_MS,
   movementLead,
   STEP_MS,
   gridPosition,
@@ -40,68 +38,6 @@ function tokenLane(track: number, corner: boolean) {
   return .5;
 }
 
-export function Dice({ values, rolling, startedAt, large = false }: {
-  values?: number[] | null;
-  rolling: boolean;
-  startedAt?: number;
-  large?: boolean;
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const first = values?.[0] ?? 1;
-  const second = values?.[1] ?? 1;
-  const settled = useRef([first, second]);
-  useLayoutEffect(() => {
-    const element = canvas.current;
-    const context = element?.getContext("2d");
-    if (!element || !context) return;
-    const result = [first, second];
-    const prior = settled.current;
-    const animate = rolling && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const elapsed = startedAt === undefined ? 0 : Math.max(0, Date.now() - startedAt * 1000);
-    const started = performance.now() - elapsed;
-    let frame = 0;
-    let width = 0;
-    let height = 0;
-    const measure = () => {
-      const dpr = Math.min(devicePixelRatio || 1, 2);
-      width = element.clientWidth;
-      height = element.clientHeight;
-      const pixelWidth = Math.round(width * dpr);
-      const pixelHeight = Math.round(height * dpr);
-      if (element.width === pixelWidth && element.height === pixelHeight) return false;
-      element.width = pixelWidth;
-      element.height = pixelHeight;
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      return true;
-    };
-    const paint = (now: number) => {
-      const progress = animate ? Math.min(1, (now - started) / ROLL_MS) : 1;
-      if (width && height) drawDice(context, width, height, result, prior, progress);
-      return progress;
-    };
-    const tick = (now: number) => {
-      if (paint(now) < 1) frame = requestAnimationFrame(tick);
-    };
-    const resized = new ResizeObserver(() => {
-      if (measure()) paint(performance.now());
-    });
-    measure();
-    tick(performance.now());
-    resized.observe(element);
-    if (!rolling) settled.current = result;
-    return () => {
-      cancelAnimationFrame(frame);
-      resized.disconnect();
-    };
-  }, [first, second, rolling, startedAt]);
-  return (
-    <div className={`dice-pair physical-dice ${rolling ? "is-rolling" : ""} ${large ? "large-dice" : ""}`}
-      aria-label={rolling ? "Rolling dice" : values ? `Dice: ${values.join(" and ")}` : "Dice ready"}>
-      <canvas ref={canvas} className="dice-canvas" aria-hidden="true" />
-    </div>
-  );
-}
-
 export function TileMoment({ space, color, purchase }: { space: number; color: string; purchase?: boolean }) {
   const { row, col } = gridPosition(space);
   return (
@@ -133,6 +69,7 @@ export function Pawn({
   index,
   current,
   event,
+  playbackDelay = 0,
 }: {
   player: {
     id: string;
@@ -144,6 +81,7 @@ export function Pawn({
   index: number;
   current: boolean;
   event?: GameEvent | null;
+  playbackDelay?: number;
 }) {
   const elementRef = useRef<HTMLDivElement>(null);
   const trailRef = useRef<HTMLSpanElement>(null);
@@ -168,7 +106,7 @@ export function Pawn({
       return () => clearTimeout(reset);
     }
 
-    const startTime = (startedAt ?? Date.now() / 1000) * 1000 + lead;
+    const startTime = (startedAt ?? Date.now() / 1000) * 1000 + lead + playbackDelay;
     const duration = path.length * STEP_MS;
     if (startTime + duration <= Date.now()) {
       const reset = window.setTimeout(() => setTravel("idle"), 0);
@@ -231,7 +169,7 @@ export function Pawn({
       clearTimeout(start);
       clearTimeout(end);
     };
-  }, [eventId, kind, origin, pathText, startedAt, lead, player.position, player.bankrupt, index]);
+  }, [eventId, kind, origin, pathText, startedAt, lead, playbackDelay, player.position, player.bankrupt, index]);
 
   if (player.bankrupt) return null;
   const { x, y } = pawnCoordinates(player.position, index);

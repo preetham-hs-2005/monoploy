@@ -30,7 +30,8 @@ import "./tableTheme.css";
 import "./tableMotion.css";
 import "./placeArt.css";
 import "./boardWorlds.css";
-import { Dice, Pawn, TileMoment } from "./gameMotion";
+import { Dice } from "./Dice";
+import { Pawn, TileMoment } from "./gameMotion";
 import { playTableSound, setTableSound, unlockTableSound } from "./tableSounds";
 import { useDeadlineClock } from "./useDeadlineClock";
 import {
@@ -38,6 +39,8 @@ import {
   END_TRACK,
   movementLead,
   ROLL_MS,
+  rollPlaybackDelay,
+  shouldAnimateRoll,
   STEP_MS,
   gridPosition,
   movementSteps,
@@ -192,19 +195,29 @@ function App() {
     };
   }, []);
   const [rolling, setRolling] = useState(false);
+  const [dicePlayback, setDicePlayback] = useState<{ id: string; previous?: number[] | null; delay: number } | null>(null);
+  const previousDice = useRef<Room["dice"]>(null);
   const [motionBusy, setMotionBusy] = useState(false);
   const [purchase, setPurchase] = useState<GameEvent | null>(null);
   const [landing, setLanding] = useState<GameEvent | null>(null);
   const purchaseTimer = useRef(0);
   const seenRoom = useRef("");
   const acceptRoom = useCallback((next: Room) => {
+    const priorDice = previousDice.current;
+    previousDice.current = next.dice;
     setRoom((previous) => previous?.code === next.code && previous.theme === next.theme
       && previous.status === "playing" && next.status === "playing"
       ? { ...next, board: previous.board ?? next.board }
       : next);
     if (seenRoom.current !== next.code) {
+      motionTimers.current.forEach(clearTimeout);
+      motionTimers.current = [];
       clearTimeout(purchaseTimer.current);
       setPurchase(null);
+      setLanding(null);
+      setDicePlayback(null);
+      setRolling(false);
+      setMotionBusy(false);
       seenRoom.current = next.code;
       seenEvent.current = next.lastEvent?.id || "";
       return;
@@ -215,36 +228,35 @@ function App() {
     motionTimers.current.forEach(clearTimeout);
     motionTimers.current = [];
     setRolling(false);
+    setDicePlayback(null);
     setMotionBusy(false);
     setLanding(null);
     if (event.kind === "roll" || event.kind === "card_move") {
       const diceLead = movementLead(event);
+      const receivedAt = Date.now();
+      const showRoll = !document.hidden && shouldAnimateRoll(event, next.phase, receivedAt);
+      const playbackDelay = showRoll ? rollPlaybackDelay(event, receivedAt) : 0;
       clearTimeout(purchaseTimer.current);
       setPurchase(null);
       const remaining = Math.max(
         0,
-        (event.revealAt ||
-          Date.now() / 1000 +
-            diceLead / 1000 +
-            (movementSteps(event) * STEP_MS) / 1000) *
-          1000 -
-          Date.now(),
+        (event.revealAt !== undefined ? event.revealAt * 1000 - receivedAt :
+          diceLead + movementSteps(event) * STEP_MS) + playbackDelay,
       );
-      const rollingRemaining = Math.max(
-        0,
-        (event.startedAt || Date.now() / 1000) * 1000 + (event.kind === "roll" ? ROLL_MS : 0) - Date.now(),
-      );
-      setRolling(rollingRemaining > 0);
+      if (showRoll) {
+        setDicePlayback({ id: event.id, previous: priorDice, delay: playbackDelay });
+        setRolling(true);
+        playTableSound("roll");
+        motionTimers.current.push(window.setTimeout(() => setRolling(false), ROLL_MS));
+      }
       setMotionBusy(remaining > 0);
-      if (rollingRemaining > ROLL_MS * .65) playTableSound("roll");
-      const elapsed = Date.now() - (event.startedAt ?? Date.now() / 1000) * 1000;
+      const elapsed = receivedAt - (event.startedAt ?? receivedAt / 1000) * 1000;
       for (let step = 0; step < movementSteps(event); step++) {
-        const delay = diceLead + (step + .72) * STEP_MS - elapsed;
+        const delay = diceLead + playbackDelay + (step + .72) * STEP_MS - elapsed;
         if (delay > 0 && delay < remaining) {
           motionTimers.current.push(window.setTimeout(() => playTableSound("step"), delay));
         }
       }
-      motionTimers.current.push(window.setTimeout(() => setRolling(false), rollingRemaining));
       if (remaining > 0) {
         motionTimers.current.push(window.setTimeout(() => {
           setMotionBusy(false);
@@ -1226,7 +1238,7 @@ function App() {
     setError("");
     setQuitMode(mode);
   };
-  const auction = room.phase === "auction" ? room.auction : null;
+  const auction = room.phase === "auction" && !moving ? room.auction : null;
   const canAffordProperty = (currentPlayer?.cash ?? 0) >= (purchaseDeed?.price ?? 0);
   const activeName = active?.name || "The active player";
   const drawnCard = room.phase === "card" && !moving ? room.pendingCard : null;
@@ -1401,8 +1413,7 @@ function App() {
                         MONOPOLY<span>{theme.id === "companies" ? "Company Exchange" : theme.title}</span>
                       </div>
                       <div className="center-dice">
-                        <Dice values={room.dice} rolling={rolling}
-                          startedAt={room.lastEvent?.kind === "roll" ? room.lastEvent.startedAt : undefined} large />
+                        <Dice values={room.dice} roll={dicePlayback} rolling={rolling} />
                         <span aria-live="polite">
                           {rolling
                             ? `${active?.name || "Player"} is rolling…`
@@ -1471,6 +1482,7 @@ function App() {
                       index={index}
                       current={player.id === room.currentPlayerId}
                       event={room.lastEvent?.playerId === player.id ? room.lastEvent : undefined}
+                      playbackDelay={dicePlayback?.id === room.lastEvent?.id ? dicePlayback?.delay : undefined}
                     />
                   ))}
                 </div>
