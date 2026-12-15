@@ -1749,7 +1749,7 @@ function BoardTile({
           )}
           <span className="go-mark">{theme === "f1" ? "START / FINISH" : theme === "places" ? "DEPARTURES" : "START"}</span>
           <b>GO</b>
-          <span className="go-payout">← $200</span>
+          <span className="go-payout">→ $200</span>
         </div>
       ) : (
         <div className="tile-content">

@@ -35,24 +35,11 @@ export function movementLead(event: Pick<GameEvent, "kind" | "startedAt" | "move
 }
 
 export function gridPosition(index: number) {
-  return {
-    row:
-      index <= 10
-        ? 11
-        : index <= 20
-          ? 21 - index
-          : index <= 30
-            ? 1
-            : index - 29,
-    col:
-      index <= 10
-        ? 11 - index
-        : index <= 20
-          ? 1
-          : index <= 30
-            ? index - 19
-            : 11,
-  };
+  // Start at GO in the upper-left corner and follow the perimeter clockwise.
+  if (index <= 10) return { row: 1, col: index + 1 };
+  if (index <= 20) return { row: index - 9, col: 11 };
+  if (index <= 30) return { row: 11, col: 31 - index };
+  return { row: 41 - index, col: 1 };
 }
 
 export function movementSteps(event?: GameEvent | null) {
