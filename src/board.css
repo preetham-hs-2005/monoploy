@@ -582,6 +582,16 @@
   font: 700 clamp(14px, 4cqw, 42px)/1.06 "Space Grotesk", sans-serif;
   overflow-wrap: anywhere;
 }
+.auction-property {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: clamp(5px, 1.5cqw, 15px);
+}
+.auction-property .auction-brand {
+  width: clamp(25px, 8cqw, 67px);
+  height: clamp(22px, 6cqw, 50px);
+}
 .auction-seconds {
   flex: none;
   border: 1px solid var(--line);
@@ -1150,6 +1160,32 @@
 }
 html[data-theme="dark"] .company-logo {
   color: color-mix(in srgb, var(--brand-ink, var(--ink)) 68%, var(--ink));
+}
+.property-brand-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-alt);
+}
+.action-company-mark.property-brand-mark {
+  width: 46px;
+}
+.property-brand-mark .company-logo {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.deed-brand {
+  width: 98px;
+  height: 50px;
+  margin: 0 auto 12px;
+  padding: 8px;
+}
+.tile-meta .tile-rent {
+  font-weight: 750;
 }
 .tile:is([data-company-logo], [data-circuit]) .tile-meta {
   line-height: 1;

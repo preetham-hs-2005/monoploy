@@ -366,6 +366,11 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
         if index in PROPERTY_INFO else space
         for index, space in enumerate(room["board"])
     ]
+    # A one-point roll returns the amount charged per dice point for utilities.
+    result["rentQuotes"] = {
+        position: rent_for(result, int(position), 1) for position in result.get("owned", {})
+    }
+
     def visible_trade(trade):
         if trade.get("shared", True) or viewer_id in (trade["fromId"], trade["toId"]):
             return trade

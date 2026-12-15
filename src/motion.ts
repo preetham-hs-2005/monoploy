@@ -24,7 +24,7 @@ export function displayPlayerColor(color?: string, index = 0) {
   return color ? seatColors.get(color) || color : fallbackColors[index % fallbackColors.length];
 }
 
-export const ROLL_MS = 860;
+export const ROLL_MS = 1120;
 export const STEP_MS = 320;
 export const END_TRACK = 1.55;
 

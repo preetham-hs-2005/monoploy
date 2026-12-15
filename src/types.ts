@@ -141,6 +141,7 @@ export type Room = {
   logPlayerIds?: { ids: string[] }[];
   logTradeIds?: (string | null)[] | null;
   owned?: Record<string, string>;
+  rentQuotes?: Record<string, number>;
   buildings?: Record<string, number>;
   mortgaged?: number[];
   board?: Space[];

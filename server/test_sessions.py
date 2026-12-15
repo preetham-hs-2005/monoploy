@@ -44,6 +44,17 @@ class SessionFeatures(unittest.TestCase):
         self.assertAlmostEqual(self.room['turnDeadline']-time.time(),30,delta=2)
         with self.assertRaises(ValueError):game.execute(self.room,'host',{'action':'rename','name':'Midgame'})
 
+    def test_owned_rent_quotes_follow_buildings_sets_and_mortgages(self):
+        self.room['owned'] = {str(space): 'host' for space in (1, 3, 5, 15, 12, 28)}
+        quotes = game.public_room(self.room)['rentQuotes']
+        self.assertEqual(quotes, {'1': 40, '3': 40, '5': 500, '15': 500, '12': 100, '28': 100})
+
+        self.room['buildings'] = {'1': 5}
+        self.room['mortgaged'] = [5, 12]
+        self.room['owned']['28'] = 'guest'
+        quotes = game.public_room(self.room)['rentQuotes']
+        self.assertEqual(quotes, {'1': 2500, '3': 40, '5': 0, '15': 500, '12': 0, '28': 40})
+
     def test_only_host_can_remove_another_player_from_the_lobby(self):
         rejoin = f'/api/rooms/{self.code}/join'
         self.client.post(rejoin, json=self.guest, headers={'Authorization': 'Bearer account-b'}).raise_for_status()

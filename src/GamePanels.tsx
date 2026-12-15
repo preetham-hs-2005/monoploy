@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { AUCTION_BID_INCREMENT, GO_SALARY, JAIL_BAIL, money as cashLabel } from "./economy";
 import { GROUP_COLORS } from "./types";
-import type { Player, Room, Trade, TradeAction } from "./types";
+import type { Player, Room, ThemeId, Trade, TradeAction } from "./types";
 import { displayPlayerColor } from "./motion";
 import { CircuitOutline } from "./CircuitOutline";
+import { CompanyLogo } from "./CompanyLogo";
+import { COMPANY_LOGOS } from "./companyLogos";
+import { rentLabel } from "./propertyRent";
 import { SpecialSpaceMark } from "./SpecialSpaceMark";
 import { specialSpaceKind } from "./boardSymbols";
 import { LANDMARKS, landmarkPhotoUrl } from "./landmarks";
@@ -525,9 +528,15 @@ export function DeedCard({
         <div className="deed-stock" style={{ "--deed-group": color } as CSSProperties}>
           <div className="deed-band">
             <div><span>Title deed</span><strong>{label}</strong></div>
-            <div><span>List price</span><strong>{cashLabel(price)}</strong></div>
+            <div>
+              <span>{owner ? "Current rent" : "List price"}</span>
+              <strong>{owner ? rentLabel(space, room.rentQuotes?.[String(index)]) : cashLabel(price)}</strong>
+            </div>
           </div>
           <div className="deed-body">
+            {boardTheme === "companies" && COMPANY_LOGOS[space.name] && (
+              <div className="deed-brand property-brand-mark"><CompanyLogo name={space.name} /></div>
+            )}
             {room.theme === "f1" && space.type === "company" && <CircuitOutline name={space.name} detail />}
             {landmark && (
               <figure className="deed-landmark">
@@ -583,9 +592,10 @@ export function DeedCard({
   );
 }
 
-export function AuctionPanel({ auction, space, players, player, connected, onBid, onPass }: {
+export function AuctionPanel({ auction, space, theme, players, player, connected, onBid, onPass }: {
   auction: NonNullable<Room["auction"]>;
   space: NonNullable<Room["board"]>[number];
+  theme: ThemeId;
   players: Player[];
   player: Player | undefined;
   connected: boolean;
@@ -609,7 +619,12 @@ export function AuctionPanel({ auction, space, players, player, connected, onBid
   return (
     <section className={`auction-panel ${player?.quit ? "auction-spectating" : ""}`} aria-label={`Auction for ${space.name}`}>
       <div className="auction-heading">
-        <div><span>Property auction</span><h2>{space.name}</h2></div>
+        <div className="auction-property">
+          {theme === "companies" && COMPANY_LOGOS[space.name] && (
+            <span className="auction-brand property-brand-mark"><CompanyLogo name={space.name} /></span>
+          )}
+          <div><span>Property auction</span><h2>{space.name}</h2></div>
+        </div>
         <b className="auction-seconds">{Math.ceil(remaining)}s</b>
       </div>
       <progress aria-label="Auction time remaining" max={auction.duration} value={remaining} />

@@ -18,6 +18,9 @@ import { GameLog } from "./GameLog";
 import { DrawnCard } from "./DrawnCard";
 import { CircuitOutline } from "./CircuitOutline";
 import { BoardSymbol } from "./BoardSymbol";
+import { CompanyLogo } from "./CompanyLogo";
+import { COMPANY_LOGOS } from "./companyLogos";
+import { rentLabel } from "./propertyRent";
 import { SpecialSpaceMark } from "./SpecialSpaceMark";
 import { ExchangeChart } from "./ExchangeChart";
 import { specialSpaceKind, propertySymbolFor } from "./boardSymbols";
@@ -78,37 +81,6 @@ const COLOR_NAMES: Record<string, string> = {
   "#29bed0": "Lime",
   "#8794a7": "Silver",
 };
-const COMPANY_LOGOS: Record<string, readonly [slug: string, color?: string]> = {
-  "McDonald’s": ["mcdonalds", "#fbc817"],
-  Starbucks: ["starbucks", "#006241"],
-  Zara: ["zara"],
-  Adidas: ["adidas"],
-  Nike: ["nike"],
-  Spotify: ["spotify", "#1db954"],
-  Netflix: ["netflix", "#e50914"],
-  Disney: ["disney"],
-  Toyota: ["toyota", "#eb0a1e"],
-  BMW: ["bmw", "#0066b1"],
-  Tesla: ["tesla", "#cc0000"],
-  eBay: ["ebay", "#e53238"],
-  Shopify: ["shopify", "#69a342"],
-  Amazon: ["amazon", "#e28700"],
-  Samsung: ["samsung", "#1428a0"],
-  Apple: ["apple"],
-  Microsoft: ["microsoft"],
-  Anthropic: ["anthropic"],
-  Meta: ["meta", "#0866ff"],
-  OpenAI: ["openai"],
-  AMD: ["amd", "#ed1c24"],
-  NVIDIA: ["nvidia", "#76b900"],
-  DHL: ["dhl", "#d40511"],
-  FedEx: ["fedex", "#4d148c"],
-  UPS: ["ups", "#714521"],
-  "Cathay Cargo": ["cathay-cargo", "#006b6e"],
-  "AT&T": ["att"],
-  Vodafone: ["vodafone", "#e60000"],
-};
-
 function getIdentity() {
   let id = localStorage.getItem("monopoly-player-id");
   if (!id) {
@@ -328,6 +300,7 @@ function App() {
   const theme = THEMES.find((t) => t.id === room?.theme) || THEMES[0];
   const purchaseSpace = room?.pendingSpace ?? active?.position ?? 0;
   const purchaseDeed = board[purchaseSpace];
+  const purchaseLogo = theme.id === "companies" && purchaseDeed && COMPANY_LOGOS[purchaseDeed.name];
   const roomCode = room?.code;
   useEffect(() => {
     if (!roomCode || !currentPlayer?.quit) return;
@@ -1435,6 +1408,7 @@ function App() {
                       key={auction.space}
                       auction={auction}
                       space={board[auction.space]}
+                      theme={theme.id}
                       players={room.players}
                       player={currentPlayer}
                       connected={connected}
@@ -1480,6 +1454,7 @@ function App() {
                       index={i}
                       ownerName={owner?.name}
                       ownerColor={owner && displayPlayerColor(owner.color, ownerIndex)}
+                      rent={room.rentQuotes?.[String(i)]}
                       active={!moving && active?.position === i}
                       selected={selectedSpace === i}
                       buildings={room.buildings?.[String(i)] || 0}
@@ -1628,12 +1603,12 @@ function App() {
               <>
                 <div className="action-company">
                   <span
-                    className="action-company-mark"
-                    style={{
+                    className={`action-company-mark ${purchaseLogo ? "property-brand-mark" : ""}`}
+                    style={purchaseLogo ? undefined : {
                       background: purchaseDeed?.color || "#f5c842",
                     }}
                   >
-                    ✦
+                    {purchaseLogo ? <CompanyLogo name={purchaseDeed.name} /> : "✦"}
                   </span>
                   <div>
                     <small>UNOWNED PROPERTY</small>
@@ -1713,6 +1688,7 @@ const BoardTile = memo(function BoardTile({
   index,
   ownerName,
   ownerColor,
+  rent,
   active,
   selected,
   onSelect,
@@ -1727,6 +1703,7 @@ const BoardTile = memo(function BoardTile({
   index: number;
   ownerName?: string;
   ownerColor?: string;
+  rent?: number;
   active: boolean;
   selected: boolean;
   onSelect: (index: number) => void;
@@ -1770,7 +1747,7 @@ const BoardTile = memo(function BoardTile({
       data-landmark={landmark ? true : undefined}
       onClick={() => onSelect(index)}
       title={[space.name, landmark?.landmark, ownerName].filter(Boolean).join(" · ")}
-      aria-label={`${space.name}${space.type === "go" ? `, collect ${money(GO_SALARY)}` : ""}${space.price ? `, ${money(space.price)}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${ownerName ? `, owned by ${ownerName}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
+      aria-label={`${space.name}${space.type === "go" ? `, collect ${money(GO_SALARY)}` : ""}${ownerName ? `, owned by ${ownerName}, rent ${rentLabel(space, rent)}` : space.price ? `, ${money(space.price)}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
       {landmark && (
@@ -1805,12 +1782,7 @@ const BoardTile = memo(function BoardTile({
         </div>
       ) : (
         <div className="tile-content">
-          {logo && (
-            <svg className="company-logo" aria-hidden="true" focusable="false"
-              style={{ "--brand-ink": logo[1] } as React.CSSProperties}>
-              <use href={`${import.meta.env.BASE_URL}company-logos.svg#${logo[0]}`} width="100%" height="100%" />
-            </svg>
-          )}
+          {logo && <CompanyLogo name={space.name} />}
           {circuit && <CircuitOutline name={space.name} />}
           {symbol && <BoardSymbol kind={symbol} />}
           {special && <SpecialSpaceMark kind={special} />}
@@ -1826,7 +1798,9 @@ const BoardTile = memo(function BoardTile({
           {property && (
             <div className="tile-meta">
               {!logo && !circuit && !landmark && !symbol && <span className="tile-mark" aria-hidden="true">{mark}</span>}
-              {space.price != null && <small>{money(space.price)}</small>}
+              {space.price != null && (ownerName
+                ? <small className="tile-rent">{rentLabel(space, rent, true)}</small>
+                : <small>{money(space.price)}</small>)}
             </div>
           )}
           {tax !== null && <small className="special-space-cost">{money(tax)}</small>}
