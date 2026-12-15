@@ -3,6 +3,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import type { User } from "firebase/auth";
 import { auth, authHeaders } from "./auth";
 import { AccountPanel } from "./AccountPanel";
+import { DEFAULT_STARTING_CASH, GO_SALARY, JAIL_BAIL, money } from "./economy";
 import {
   Modal,
   AuctionPanel,
@@ -37,7 +38,7 @@ import {
   END_TRACK,
   movementLead,
   ROLL_MS,
-  STEP_MS,
+  movementStepMs,
   gridPosition,
   movementSteps,
 } from "./motion";
@@ -109,9 +110,12 @@ function getIdentity() {
   }
   return id;
 }
-function money(amount: number) {
-  return `$${amount.toLocaleString()}`;
+function clearSavedRoom(code: string) {
+  if (localStorage.getItem("monopoly-last-room") === code) {
+    localStorage.removeItem("monopoly-last-room");
+  }
 }
+
 function App() {
   const [room, setRoom] = useState<Room | null>(null);
   const [selfId, setSelfId] = useState(getIdentity);
@@ -146,7 +150,7 @@ function App() {
   );
   const [inviteError, setInviteError] = useState("");
   const [draftName, setDraftName] = useState("");
-  const [settingsCash, setSettingsCash] = useState(1500);
+  const [settingsCash, setSettingsCash] = useState(DEFAULT_STARTING_CASH);
   const [settingsTime, setSettingsTime] = useState(120);
   const motionTimers = useRef<number[]>([]);
   const seenEvent = useRef("");
@@ -218,15 +222,16 @@ function App() {
     setMotionBusy(false);
     setLanding(null);
     if (event.kind === "roll" || event.kind === "card_move") {
-      const diceLead = movementLead(event);
+      const lead = movementLead(event);
+      const stepMs = movementStepMs(event);
       clearTimeout(purchaseTimer.current);
       setPurchase(null);
       const remaining = Math.max(
         0,
         (event.revealAt ||
           Date.now() / 1000 +
-            diceLead / 1000 +
-            (movementSteps(event) * STEP_MS) / 1000) *
+            lead / 1000 +
+            (movementSteps(event) * stepMs) / 1000) *
           1000 -
           Date.now(),
       );
@@ -239,9 +244,12 @@ function App() {
       if (rollingRemaining > ROLL_MS * .65) playTableSound("roll");
       const elapsed = Date.now() - (event.startedAt ?? Date.now() / 1000) * 1000;
       for (let step = 0; step < movementSteps(event); step++) {
-        const delay = diceLead + (step + .72) * STEP_MS - elapsed;
+        const delay = lead + (step + .72) * stepMs - elapsed;
         if (delay > 0 && delay < remaining) {
-          motionTimers.current.push(window.setTimeout(() => playTableSound("step"), delay));
+          const playAt = Date.now() + delay;
+          motionTimers.current.push(window.setTimeout(() => {
+            if (Date.now() - playAt < stepMs) playTableSound("step");
+          }, delay));
         }
       }
       motionTimers.current.push(window.setTimeout(() => setRolling(false), rollingRemaining));
@@ -298,9 +306,7 @@ function App() {
   const roomCode = room?.code;
   useEffect(() => {
     if (!roomCode || !currentPlayer?.quit) return;
-    if (localStorage.getItem("monopoly-last-room") === roomCode) {
-      localStorage.removeItem("monopoly-last-room");
-    }
+    clearSavedRoom(roomCode);
     if (leaveAfterQuit.current) location.assign("/");
   }, [currentPlayer?.quit, roomCode]);
   const accountUid = user?.uid;
@@ -394,6 +400,18 @@ function App() {
         if (stopped || ws !== candidate) return;
         setConnected(false);
         setQuitPending(false);
+        if (event.code === 4403 || event.code === 4404) {
+          stopped = true;
+          clearSavedRoom(roomCode);
+          history.replaceState({}, "", location.pathname);
+          setRoom(null);
+          setCode("");
+          setInviteInfo(null);
+          setInviteError("");
+          setInviteLoading(false);
+          setError(event.code === 4403 ? "The host removed you from this table." : "This table has expired.");
+          return;
+        }
         if (event.code === 4401) {
           setError(
             "Sign in to restore your account seat, or rejoin from the original guest browser.",
@@ -452,7 +470,7 @@ function App() {
     setDraftName(
       result.room.players.find((p) => p.id === result.selfId)?.name || "",
     );
-    setSettingsCash(result.room.settings?.startingCash || 1500);
+    setSettingsCash(result.room.settings?.startingCash ?? DEFAULT_STARTING_CASH);
     setSettingsTime(result.room.settings?.turnSeconds ?? 0);
     acceptRoom(result.room);
     setCode(result.room.code);
@@ -555,6 +573,7 @@ function App() {
     })
       .then(async (response) => {
         const value = await response.json();
+        if (response.status === 404) clearSavedRoom(invite.toUpperCase());
         if (!response.ok) throw new Error(value.detail);
         setInviteInfo({
           code: value.room.code,
@@ -598,13 +617,14 @@ function App() {
           },
         );
         const value = await response.json();
+        if (response.status === 403 || response.status === 404) clearSavedRoom(invite.toUpperCase());
         if (!response.ok) throw new Error(value.detail);
         setSelfId(value.selfId);
         setDraftName(
           value.room.players.find((p: Player) => p.id === value.selfId)?.name ||
             savedName,
         );
-        setSettingsCash(value.room.settings?.startingCash || 1500);
+        setSettingsCash(value.room.settings?.startingCash ?? DEFAULT_STARTING_CASH);
         setSettingsTime(value.room.settings?.turnSeconds ?? 0);
         acceptRoom(value.room);
         setCode(value.room.code);
@@ -908,7 +928,7 @@ function App() {
             <div className="feature-line">
               <span>♙ &nbsp;2–5 players</span>
               <span>⌁ &nbsp;Private invite link</span>
-              <span>◷ &nbsp;Pick up anytime</span>
+              <span>◷ &nbsp;Resume within 24 hours</span>
             </div>
           </div>
           <div className="hero-art">
@@ -917,12 +937,12 @@ function App() {
             <div className="sunburst">✦</div>
             <div className="floating-card card-yellow">
               <b>GO</b>
-              <small>COLLECT $200</small>
+              <small>COLLECT {money(GO_SALARY)}</small>
             </div>
             <div className="floating-card card-pink">
               <span className="company-icon">N</span>
               <b>NETFLIX</b>
-              <small>$220</small>
+              <small>{money(2_200)}</small>
             </div>
             <div className="floating-card card-blue">
               <span className="company-icon">◉</span>
@@ -1039,6 +1059,17 @@ function App() {
                         {p.id === room.hostId && (
                           <span className="host-tag">HOST</span>
                         )}
+                        {playerId === room.hostId && p.id !== playerId && (
+                          <button
+                            type="button"
+                            className="text-button seat-remove"
+                            aria-label={`Remove ${p.name}`}
+                            disabled={!connected}
+                            onClick={() => send("remove_player", { targetId: p.id })}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </>
                     ) : (
                       <>
@@ -1141,13 +1172,13 @@ function App() {
                 <input
                   aria-label="Starting money"
                   type="number"
-                  min={500}
-                  max={10000}
-                  step={100}
+                  min={5000}
+                  max={100000}
+                  step={1000}
                   value={
                     playerId === room.hostId
                       ? settingsCash
-                      : room.settings?.startingCash || 1500
+                      : room.settings?.startingCash ?? DEFAULT_STARTING_CASH
                   }
                   disabled={playerId !== room.hostId}
                   onChange={(e) => setSettingsCash(Number(e.target.value))}
@@ -1186,7 +1217,7 @@ function App() {
                 </button>
               )}
               <small>
-                Saved: ${room.settings?.startingCash || 1500} ·{" "}
+                Saved: {money(room.settings?.startingCash ?? DEFAULT_STARTING_CASH)} ·{" "}
                 {room.settings?.turnSeconds
                   ? `${room.settings.turnSeconds}s turns`
                   : "Unlimited turns"}
@@ -1538,7 +1569,7 @@ function App() {
             <div className="turn-card">
               <span className="section-kicker">IN JAIL</span>
               <div className="jail-actions">
-                <button disabled={!connected} onClick={() => send("pay_jail")}>Pay $50 bail</button>
+                <button disabled={!connected} onClick={() => send("pay_jail")}>Pay {money(JAIL_BAIL)} bail</button>
                 {(active.getOutCards || 0) > 0 && (
                   <button disabled={!connected} onClick={() => send("use_jail_card")}>Use Jail card</button>
                 )}
@@ -1694,7 +1725,7 @@ function BoardTile({
   const landmark = theme === "places" && space.type === "company" ? LANDMARKS[space.name] : undefined;
   const special = specialSpaceKind(space);
   const symbol = property ? propertySymbolFor(space, theme) : undefined;
-  const tax = space.type === "tax" ? space.amount ?? (space.name === "Luxury Tax" ? 100 : 200) : null;
+  const tax = space.type === "tax" ? space.amount ?? (space.name === "Luxury Tax" ? 1000 : 2000) : null;
   const mark = space.icon || "✦";
   const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
   const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
@@ -1718,7 +1749,7 @@ function BoardTile({
       data-landmark={landmark ? true : undefined}
       onClick={onSelect}
       title={[space.name, landmark?.landmark, owner?.name].filter(Boolean).join(" · ")}
-      aria-label={`${space.name}${space.type === "go" ? ", collect $200" : ""}${space.price ? `, $${space.price}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
+      aria-label={`${space.name}${space.type === "go" ? `, collect ${money(GO_SALARY)}` : ""}${space.price ? `, ${money(space.price)}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
       {landmark && (
@@ -1749,7 +1780,7 @@ function BoardTile({
           )}
           <span className="go-mark">{theme === "f1" ? "START / FINISH" : theme === "places" ? "DEPARTURES" : "START"}</span>
           <b>GO</b>
-          <span className="go-payout">→ $200</span>
+          <span className="go-payout">→ {money(GO_SALARY)}</span>
         </div>
       ) : (
         <div className="tile-content">

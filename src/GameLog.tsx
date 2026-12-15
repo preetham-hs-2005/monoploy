@@ -5,10 +5,10 @@ import { tradeStatusLabel } from "./types";
 import type { Room, Trade, TradeAction } from "./types";
 
 const categories = [
-  ["Purchase", "property", /\b(?:bought|wins|won) .+ for \$\d+\.$/i],
-  ["Auction", "auction", /^(?:Auction started|Bidding restarted|No bids for)\b|\b(?:bids \$\d+ for|passes on the auction)\b/i],
+  ["Purchase", "property", /\b(?:bought|wins|won) .+ for \$[\d,]+\.$/i],
+  ["Auction", "auction", /^(?:Auction started|Bidding restarted|No bids for)\b|\b(?:bids \$[\d,]+ for|passes on the auction)\b/i],
   ["Trade", "trade", /\b(?:offered a trade to|completed a trade|declined .+['’]s trade|trade offer was|withdrew .*?trade offer|pending trade involving)\b/i],
-  ["Cash", "cash", /\b(?:pays|paid(?: [^$]{1,30})?|owes|collected|settled the debt for) \$\d+|\b(?:unmortgaged|mortgaged|sold|built)\b/i],
+  ["Cash", "cash", /\b(?:pays|paid(?: [^$]{1,30})?|owes|collected|settled the debt for) \$[\d,]+|\b(?:unmortgaged|mortgaged|sold|built)\b/i],
   ["Board", "move", /\b(?:landed on|is moving|drew|sent to Jail|visiting Jail|stays in Jail|leaves Jail|took a breather)\b/i],
   ["Turn", "turn", /(?:['’]s turn\.|rolled doubles and goes again\.|rolls first\.|timer expired\b)/i],
 ] as const;

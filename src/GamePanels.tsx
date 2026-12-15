@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { AUCTION_BID_INCREMENT, GO_SALARY, JAIL_BAIL, money as cashLabel } from "./economy";
 import { GROUP_COLORS } from "./types";
 import type { Player, Room, Trade, TradeAction } from "./types";
 import { displayPlayerColor } from "./motion";
@@ -86,11 +87,11 @@ export function Rules({ onClose }: { onClose: () => void }) {
       {[
         [
           "Your turn",
-          "Roll two dice, move clockwise and resolve the space. Passing GO earns $200. The turn advances automatically after the space is resolved. Doubles give another roll, and three doubles send you to Jail.",
+          `Roll two dice, move clockwise and resolve the space. Passing GO earns ${cashLabel(GO_SALARY)}. The turn advances automatically after the space is resolved. Doubles give another roll, and three doubles send you to Jail.`,
         ],
         [
           "Buying & auctions",
-          "Buy an unowned property at its printed price or send it to auction. Any active player can bid in any order, including the player who landed there. This table starts bidding at the listed property price. Each raise is at least $1. The highest bidder pays the Bank.",
+          `Buy an unowned property at its printed price or send it to auction. Any active player can bid in any order, including the player who landed there. Bidding starts at the listed property price. Each raise is at least ${cashLabel(AUCTION_BID_INCREMENT)}. The highest bidder pays the Bank.`,
         ],
         [
           "Rent & color sets",
@@ -106,7 +107,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         ],
         [
           "Jail",
-          "Pay $50 before rolling, use a Get Out of Jail Free card, or try for doubles. After the third unsuccessful roll you must pay and move. Jail doubles do not grant another roll.",
+          `Pay ${cashLabel(JAIL_BAIL)} before rolling, use a Get Out of Jail Free card, or try for doubles. After the third unsuccessful roll you must pay and move. Jail doubles do not grant another roll.`,
         ],
         [
           "Trading",
@@ -122,7 +123,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         ],
         [
           "Free Parking & taxes",
-          "Free Parking awards no cash. Income Tax is $200 and Luxury Tax is $100. Tax and card payments go to the bank.",
+          "Free Parking awards no cash. Income Tax is $2,000 and Luxury Tax is $1,000. Tax and card payments go to the bank.",
         ],
         [
           "Timer & reconnects",
@@ -204,7 +205,7 @@ export function Portfolio({
               }}
             >
               <b>{s.name}</b>
-              <span>${s.price}</span>
+              <span>{cashLabel(s.price ?? 0)}</span>
               <small>
                 {(room.mortgaged || []).includes(i)
                   ? "Mortgaged"
@@ -377,7 +378,7 @@ export function TradeBuilder({
               <b>{space.name}</b>
               <small>
                 {usable(i)
-                  ? `Deed value $${space.price}`
+                  ? `Deed value ${cashLabel(space.price ?? 0)}`
                   : "Sell buildings / unmortgage first"}
               </small>
             </span>
@@ -460,7 +461,6 @@ export function TradeBuilder({
   );
 }
 
-const cashLabel = (amount: number) => `$${amount.toLocaleString()}`;
 
 export function DeedCard({
   room, index, dark, selfId, connected, serverError, onClose, onAction, onTrade,
@@ -487,25 +487,25 @@ export function DeedCard({
   const price = space.price ?? 0;
   const state = mortgaged ? "Mortgaged" : level === 5 ? "Hotel" : level ? `${level} ${level === 1 ? "house" : "houses"}` : "Unimproved";
   const description: Record<string, string> = {
-    go: "Collect $200 from the Bank when you pass or land here.",
+    go: `Collect ${cashLabel(GO_SALARY)} from the Bank when you pass or land here.`,
     chest: "Draw a Community Chest card and follow its instructions.",
     chance: "Draw a Chance card and follow its instructions.",
-    tax: `Pay ${cashLabel(space.amount ?? (index === 4 ? 200 : 100))} to the Bank.`,
+    tax: `Pay ${cashLabel(space.amount ?? (index === 4 ? 2000 : 1000))} to the Bank.`,
     jail: "If you land here normally, you are just visiting.",
     "go-to-jail": "Go directly to Jail. Your turn ends and you collect no GO payment.",
     parking: "Take a breather. There is no payment for landing here.",
   };
   const rentRows: [string, string][] = space.type === "railroad"
-    ? [25, 50, 100, 200].map((value, i) => [`${i + 1} owned`, cashLabel(value)])
+    ? [250, 500, 1000, 2000].map((value, i) => [`${i + 1} owned`, cashLabel(value)])
     : space.type === "utility"
-      ? [["One owned", "4× dice roll"], ["Both owned", "10× dice roll"]]
+      ? [["One owned", "$40 × dice total"], ["Both owned", "$100 × dice total"]]
       : (space.rents || []).map((value, i) =>
         [["Base rent", "1 house", "2 houses", "3 houses", "4 houses", "Hotel"][i], cashLabel(value)]
       );
   if (space.rents?.length) rentRows.splice(1, 0, ["Complete color set", cashLabel(space.rents[0] * 2)]);
   const costs: [string, number][] = [
     ["Mortgage", Math.floor(price / 2)],
-    ["Redeem", Math.floor(price / 2) + Math.floor(price / 20)],
+    ["Redeem", Math.floor(price / 2) + Math.floor(price / 200) * 10],
   ];
   if (space.buildCost) costs.push(["Build cost", space.buildCost]);
   const canManage = connected && owner?.id === selfId && room.currentPlayerId === selfId &&
@@ -596,7 +596,7 @@ export function AuctionPanel({ auction, space, players, player, connected, now, 
   const draft = input?.highBid === auction.highBid ? input?.value : undefined;
   const setDraft = (value: string) => setInput({ highBid: auction.highBid, value });
   const leader = players.find((p) => p.id === auction.highBidder);
-  const min = Math.max(auction.openingBid, auction.highBid + 1);
+  const min = Math.max(auction.openingBid, auction.highBid + AUCTION_BID_INCREMENT);
   const max = player?.cash ?? 0;
   const amount = draft === undefined ? min : Number(draft);
   const remaining = Math.min(auction.duration, Math.max(0, auction.deadline - now / 1000));
@@ -622,13 +622,13 @@ export function AuctionPanel({ auction, space, players, player, connected, now, 
         if (canBid && Number.isInteger(amount) && amount >= min && amount <= max) onBid(amount);
       }}>
         <div className="auction-stepper">
-          <button type="button" onClick={() => step(-1)} disabled={!canBid || amount <= min} aria-label="Decrease bid">−</button>
+          <button type="button" onClick={() => step(-AUCTION_BID_INCREMENT)} disabled={!canBid || amount <= min} aria-label="Decrease bid">−</button>
           <label>
             <span>$</span>
             <input type="number" min={min} max={max} step={1} value={draft ?? min}
               disabled={!canBid} aria-label="Your bid" onChange={(event) => setDraft(event.target.value)} />
           </label>
-          <button type="button" onClick={() => step(1)} disabled={!canBid || amount >= max} aria-label="Increase bid">+</button>
+          <button type="button" onClick={() => step(AUCTION_BID_INCREMENT)} disabled={!canBid || amount >= max} aria-label="Increase bid">+</button>
         </div>
         <div className="auction-actions">
           <button className="primary-button" disabled={!canBid || !Number.isInteger(amount) || amount < min || amount > max}>

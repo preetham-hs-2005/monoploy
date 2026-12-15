@@ -17,14 +17,15 @@
   pointer-events: none;
 }
 .board-pawn {
-  transition: left 300ms cubic-bezier(.30,.76,.25,1), top 300ms cubic-bezier(.30,.76,.25,1);
+  --pawn-travel-time: calc(var(--pawn-step-time, 320ms) - 20ms);
+  transition: left var(--pawn-travel-time) cubic-bezier(.30,.76,.25,1), top var(--pawn-travel-time) cubic-bezier(.30,.76,.25,1);
 }
 .token-dot {
   position: relative;
   z-index: 1;
 }
 .moving-pawn .token-dot {
-  animation: token-step 320ms cubic-bezier(.18,.44,.29,1) infinite;
+  animation: token-step var(--pawn-step-time, 320ms) cubic-bezier(.18,.44,.29,1) infinite;
 }
 .token-trail {
   position: absolute;
@@ -41,7 +42,7 @@
 }
 .moving-pawn .token-trail {
   opacity: .84;
-  animation: token-trail 320ms linear infinite;
+  animation: token-trail var(--pawn-step-time, 320ms) linear infinite;
 }
 @keyframes token-step {
   0%, 100% { transform: scale(1.05,.94); }

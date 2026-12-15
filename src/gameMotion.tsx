@@ -7,7 +7,7 @@ import {
   END_TRACK,
   ROLL_MS,
   movementLead,
-  STEP_MS,
+  movementStepMs,
   gridPosition,
   movementSteps,
 } from "./motion";
@@ -142,42 +142,36 @@ export function Pawn({
   );
   const startedAt = event?.startedAt;
   const lead = event ? movementLead(event) : 0;
+  const stepMs = event ? movementStepMs(event) : undefined;
   useLayoutEffect(() => {
     const path = JSON.parse(pathText) as number[];
-    const timers: number[] = [];
-    const frame = requestAnimationFrame(() => {
-      const elapsed = startedAt ? Date.now() - startedAt * 1000 : 0;
-      const duration = lead + path.length * STEP_MS;
-      if ((kind !== "roll" && kind !== "card_move") || actor !== player.id || elapsed >= duration) {
+    const start = startedAt === undefined ? Date.now() : startedAt * 1000;
+    let timer = 0;
+    const advance = () => {
+      const elapsed = Date.now() - start;
+      if ((kind !== "roll" && kind !== "card_move") || actor !== player.id || !stepMs || !path.length || elapsed >= lead + path.length * stepMs) {
         setPosition(player.position);
         setMoving(false);
         return;
       }
-      const travel = (step: number) => {
-        const from = gridPosition(path[step - 1] ?? origin);
-        const to = gridPosition(path[step]);
+      const currentStep = Math.floor((elapsed - lead) / stepMs);
+      if (currentStep >= 0) {
+        const from = gridPosition(path[currentStep - 1] ?? origin);
+        const to = gridPosition(path[currentStep]);
         setDirection(Math.atan2(to.row - from.row, to.col - from.col) * 180 / Math.PI);
         setMoving(true);
-        setPosition(path[step]);
-      };
-      const currentStep = Math.floor((elapsed - lead) / STEP_MS);
-      if (currentStep >= 0 && path.length) travel(Math.min(currentStep, path.length - 1));
-      else {
+        setPosition(path[currentStep]);
+      } else {
         setMoving(false);
         setPosition(origin);
       }
-      path.forEach((_, index) => {
-        if (index <= currentStep) return;
-        timers.push(window.setTimeout(() => travel(index), lead + index * STEP_MS - elapsed));
-      });
-      timers.push(window.setTimeout(() => {
-        setPosition(player.position);
-        setMoving(false);
-      }, duration - elapsed));
-    });
+      const nextStep = Math.max(0, currentStep + 1);
+      timer = window.setTimeout(advance, Math.ceil(lead + nextStep * stepMs - elapsed));
+    };
+    const frame = requestAnimationFrame(advance);
     return () => {
       cancelAnimationFrame(frame);
-      timers.forEach(clearTimeout);
+      clearTimeout(timer);
     };
   }, [
     eventId,
@@ -188,6 +182,7 @@ export function Pawn({
     pathText,
     startedAt,
     lead,
+    stepMs,
     player.id,
     player.position,
   ]);
@@ -207,6 +202,7 @@ export function Pawn({
           left: trackPosition(col, tokenLane(col, corner) + xOffset),
           top: trackPosition(row, tokenLane(row, corner) + yOffset),
           "--pawn-color": color,
+          "--pawn-step-time": stepMs ? `${stepMs}ms` : undefined,
           "--token-direction": `${direction}deg`,
         } as CSSProperties
       }
