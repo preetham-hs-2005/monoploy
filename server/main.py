@@ -419,26 +419,21 @@ def send_to_jail(room: dict[str, Any], player: dict[str, Any], reason: str) -> N
 
 def rent_for(room: dict[str, Any], position: int, dice_total: int) -> int:
     space = room['board'][position]
-    if position in room.get("mortgaged", []):
+    owner = room["owned"].get(str(position))
+    landlord = player_by_id(room, owner) if owner else None
+    if not landlord or landlord.get("jailed") or position in room.get("mortgaged", []):
         return 0
     if position in PROPERTY_INFO:
         group, _, rents, _ = PROPERTY_INFO[position]
         if room.get("buildings", {}).get(str(position), 0):
             level = room["buildings"][str(position)]
             return rents[min(level, 5)]
-        owner = room["owned"].get(str(position))
         owns_set = all(room["owned"].get(str(p)) == owner for p in GROUPS[group])
         return rents[0] * 2 if owns_set else rents[0]
     if space["type"] == "railroad":
-        if position in room.get("mortgaged", []):
-            return 0
-        owner = room["owned"].get(str(position))
         count = sum(1 for i, s in enumerate(room['board']) if s["type"] == "railroad" and room["owned"].get(str(i)) == owner)
         return 250 * (2 ** max(count - 1, 0))
     if space["type"] == "utility":
-        if position in room.get("mortgaged", []):
-            return 0
-        owner = room["owned"].get(str(position))
         count = sum(1 for i, s in enumerate(room['board']) if s["type"] == "utility" and room["owned"].get(str(i)) == owner)
         return dice_total * (100 if count == 2 else 40)
     return 0
@@ -473,7 +468,11 @@ def land_on(room: dict[str, Any], player: dict[str, Any], dice_total: int) -> No
             owner = player_by_id(room, owner_id)
             if owner and not owner.get("bankrupt"):
                 rent = rent_for(room, position, dice_total)
-                transfer_or_bankrupt(room, player, rent, owner, f"in rent to {owner['name']}")
+                if rent:
+                    transfer_or_bankrupt(room, player, rent, owner, f"in rent to {owner['name']}")
+                elif owner.get("jailed") and position not in room.get("mortgaged", []):
+                    add_log(room, f"{player['name']} landed on {space['name']}. No rent while {owner['name']} is in Jail.",
+                            player_ids=(player["id"], owner["id"]))
         else:
             add_log(room, f"{player['name']} landed on their own {space['name']}.", player_ids=(player["id"],))
     elif space["type"] == "tax":
@@ -895,6 +894,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
                 if room["debt"] and "reconnectDeadline" in debt:
                     room["debt"]["reconnectDeadline"] = debt["reconnectDeadline"]
             return
+        returned = []
         if creditor:
             creditor["cash"] += p["cash"]
             for key, owner in list(room["owned"].items()):
@@ -902,7 +902,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
                     room["owned"][key] = creditor["id"]
                     creditor.setdefault("properties", []).append(int(key))
         else:
-            return_deeds_to_bank(room, player_id)
+            returned = return_deeds_to_bank(room, player_id)
         p["cash"] = 0; p["properties"] = []; p["bankrupt"] = True
         room["debt"] = None
         room.pop("_cardPaymentRecipients", None)
@@ -914,6 +914,10 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             nxt = next_alive(room, player_id)
             room["currentPlayerId"] = nxt["id"] if nxt else None
             room["phase"] = "roll"; room["turn"] += 1; room["doublesCount"] = 0
+            room["extraRoll"] = False
+            if returned:
+                room["_bankAuctions"] = {"spaces": returned, "phase": "roll", "pendingSpace": None, "timeLeft": None}
+                continue_bank_auctions(room)
         return
     if action == "propose_trade":
         p = player_by_id(room, player_id)
@@ -1178,7 +1182,7 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             return
         if position not in mortgaged:
             raise ValueError("This property is not mortgaged.")
-        payoff = price // 2 + (price // (20 * ECONOMY_SCALE)) * ECONOMY_SCALE
+        payoff = price // 2 + price // 20
         if p["cash"] < payoff:
             raise ValueError(f"You need {money(payoff)} to unmortgage this property.")
         mortgaged.remove(position); p["cash"] -= payoff

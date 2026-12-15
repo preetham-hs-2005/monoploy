@@ -99,7 +99,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         ],
         [
           "Rent & color sets",
-          "Pay the owner rent unless the property is mortgaged. Complete a color group to build. Unimproved complete groups charge double base rent under Classic rules.",
+          "Rent is charged automatically. Mortgaged properties collect no rent. Under this game’s house rule, owners in Jail also collect no rent.",
         ],
         [
           "Houses & hotels",
@@ -510,7 +510,7 @@ export function DeedCard({
   if (space.rents?.length) rentRows.splice(1, 0, ["Complete color set", cashLabel(space.rents[0] * 2)]);
   const costs: [string, number][] = [
     ["Mortgage", Math.floor(price / 2)],
-    ["Redeem", Math.floor(price / 2) + Math.floor(price / 200) * 10],
+    ["Redeem", Math.floor(price / 2) + Math.floor(price / 20)],
   ];
   if (space.buildCost) costs.push(["Build cost", space.buildCost]);
   const canManage = connected && owner?.id === selfId && room.currentPlayerId === selfId &&
@@ -560,7 +560,7 @@ export function DeedCard({
             )}
             <div className="deed-owner">
               <div><span>Owner</span><strong>{owner ? `${owner.name}` : "Bank · Unowned"}</strong></div>
-              {owner && <span className="deed-state">{state}</span>}
+              {owner && <span className="deed-state">{owner.jailed && !mortgaged ? `${state} · Owner in Jail` : state}</span>}
             </div>
             <h3>Rent schedule</h3>
             <dl className="rent-schedule">
@@ -615,7 +615,7 @@ export function AuctionPanel({ auction, space, theme, players, player, connected
   const inAuction = !!player && auction.bidders.includes(player.id);
   const leading = !!player && player.id === auction.highBidder;
   const canBid = connected && inAuction && !leading && remaining > 0 && max >= min;
-  const step = (delta: number) => setDraft(String(Math.min(max, Math.max(min, amount + delta))));
+  const step = (delta: number) => setDraft(String(Math.min(max, Math.max(min, (Number.isFinite(amount) ? amount : min) + delta))));
 
   return (
     <section className={`auction-panel ${player?.quit ? "auction-spectating" : ""}`} aria-label={`Auction for ${space.name}`}>
@@ -646,6 +646,7 @@ export function AuctionPanel({ auction, space, theme, players, player, connected
               disabled={!canBid} aria-label="Your bid" onChange={(event) => setDraft(event.target.value)} />
           </label>
           <button type="button" onClick={() => step(AUCTION_BID_INCREMENT)} disabled={!canBid || amount >= max} aria-label="Increase bid">+</button>
+          <button type="button" className="auction-quick-raise" onClick={() => step(100)} disabled={!canBid || amount >= max} aria-label="Add 100 to your bid">+100</button>
         </div>
         <div className="auction-actions">
           <button className="primary-button" disabled={!canBid || !Number.isInteger(amount) || amount < min || amount > max}>

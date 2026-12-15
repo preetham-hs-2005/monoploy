@@ -55,6 +55,37 @@ class SessionFeatures(unittest.TestCase):
         quotes = game.public_room(self.room)['rentQuotes']
         self.assertEqual(quotes, {'1': 2500, '3': 40, '5': 0, '15': 500, '12': 0, '28': 40})
 
+    def test_jail_suspends_rent_on_deeds_railroads_and_utilities(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        host, guest = self.room['players']
+        self.room['owned'] = {str(space): 'guest' for space in (1, 5, 12)}
+        guest['jailed'] = True
+        before = (host['cash'], guest['cash'])
+
+        self.assertEqual(game.public_room(self.room)['rentQuotes'], {'1': 0, '5': 0, '12': 0})
+        for space in (1, 5, 12):
+            host['position'] = space
+            game.land_on(self.room, host, 6)
+            self.assertEqual((host['cash'], guest['cash']), before)
+            self.assertIsNone(self.room['debt'])
+            self.assertIn('No rent', self.room['log'][-1])
+
+        guest['jailed'] = False
+        game.land_on(self.room, host, 6)
+        self.assertEqual((host['cash'], guest['cash']), (before[0] - 240, before[1] + 240))
+
+    def test_mortgage_redemption_charges_ten_percent_of_the_loan(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        host = self.room['players'][0]
+        starting_cash = host['cash']
+        self.room['owned'] = {'12': 'host'}
+        game.execute(self.room, 'host', {'action': 'mortgage', 'space': 12})
+        self.assertEqual(host['cash'], starting_cash + 750)
+        self.assertEqual(game.public_room(self.room)['rentQuotes']['12'], 0)
+        game.execute(self.room, 'host', {'action': 'unmortgage', 'space': 12})
+        self.assertEqual(host['cash'], starting_cash - 75)
+        self.assertEqual(game.public_room(self.room)['rentQuotes']['12'], 40)
+
     def test_build_limit_applies_per_color_set_until_the_next_turn(self):
         game.execute(self.room, 'host', {'action': 'start'})
         self.room['owned'] = {str(space): 'host' for space in (1, 3, 6, 8, 9)}
@@ -453,9 +484,14 @@ class SessionFeatures(unittest.TestCase):
         game.execute(self.room, 'host', {'action': 'declare_bankruptcy'})
         self.assertEqual((self.room['owned'], self.room['buildings'], self.room['mortgaged']),
                          ({'15': 'guest'}, {}, [15]))
-        guest['position'] = 5
-        game.land_on(self.room, guest, 5)
-        game.execute(self.room, 'guest', {'action': 'buy'})
+        for space in (1, 3):
+            self.assertEqual(self.room['auction']['space'], space)
+            game.settle_auction(self.room)
+        self.assertEqual(self.room['auction']['space'], 5)
+        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 2000})
+        game.execute(self.room, 'third', {'action': 'pass_bid'})
+        self.assertIsNone(self.room['auction'])
+        self.assertEqual((self.room['phase'], self.room['currentPlayerId']), ('roll', 'guest'))
         self.assertEqual(self.room['owned']['5'], 'guest')
         self.assertEqual(game.rent_for(self.room, 5, 5), 500)
 
