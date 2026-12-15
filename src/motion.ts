@@ -24,7 +24,7 @@ export function displayPlayerColor(color?: string, index = 0) {
   return color ? seatColors.get(color) || color : fallbackColors[index % fallbackColors.length];
 }
 
-export const ROLL_MS = 820;
+export const ROLL_MS = 860;
 export const STEP_MS = 320;
 export const END_TRACK = 1.55;
 
@@ -36,6 +36,16 @@ export function movementLead(event: Pick<GameEvent, "kind" | "startedAt" | "move
 
 export function movementStepMs(event: Pick<GameEvent, "stepSeconds">) {
   return event.stepSeconds === undefined ? STEP_MS : event.stepSeconds * 1000;
+}
+
+export function rollPlaybackDelay(event: GameEvent, receivedAt: number) {
+  const scheduledStart = (event.startedAt ?? receivedAt / 1000) * 1000 + movementLead(event);
+  return Math.max(0, receivedAt + ROLL_MS + 100 - scheduledStart);
+}
+
+export function shouldAnimateRoll(event: GameEvent, phase: string, receivedAt: number) {
+  const recentlyRevealed = event.revealAt !== undefined && receivedAt < event.revealAt * 1000 + 1500;
+  return event.kind === "roll" && (phase === "moving" || recentlyRevealed);
 }
 
 export function gridPosition(index: number) {

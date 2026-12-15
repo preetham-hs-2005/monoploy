@@ -580,14 +580,6 @@ button:disabled {
 .seat-state i.connected {
   background: #5eaf83;
 }
-.text-button.seat-remove {
-  margin-top: 8px;
-  padding: 4px 8px;
-  font-size: 11px;
-}
-.text-button.seat-remove:disabled {
-  opacity: .5;
-}
 .host-tag {
   position: absolute;
   top: 8px;
@@ -1278,9 +1270,6 @@ button:disabled {
   }
   .seat {
     height: 106px;
-  }
-  .seat:last-child {
-    grid-column: span 2;
   }
   .token-pick {
     align-items: flex-start;

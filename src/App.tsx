@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import type { User } from "firebase/auth";
 import { auth, authHeaders } from "./auth";
@@ -31,13 +31,19 @@ import "./tableTheme.css";
 import "./tableMotion.css";
 import "./placeArt.css";
 import "./boardWorlds.css";
-import { Dice, Pawn, TileMoment } from "./gameMotion";
+import "./lobby.css";
+import "./gameLayout.css";
+import { Dice } from "./Dice";
+import { Pawn, TileMoment } from "./gameMotion";
 import { playTableSound, setTableSound, unlockTableSound } from "./tableSounds";
+import { useDeadlineClock } from "./useDeadlineClock";
 import {
   displayPlayerColor,
   END_TRACK,
   movementLead,
   ROLL_MS,
+  rollPlaybackDelay,
+  shouldAnimateRoll,
   movementStepMs,
   gridPosition,
   movementSteps,
@@ -134,7 +140,6 @@ function App() {
   const [tradeCounter, setTradeCounter] = useState<Trade | null>(null);
   const [dealsOpen, setDealsOpen] = useState(false);
   const [connected, setConnected] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   const [dark, setDark] = useState(
     () =>
       localStorage.getItem("monopoly-theme") === "dark" ||
@@ -169,10 +174,6 @@ function App() {
     localStorage.setItem("monopoly-theme", dark ? "dark" : "light");
   }, [dark]);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  useEffect(() => {
     if (!user) return;
     let active = true;
     authHeaders()
@@ -201,16 +202,35 @@ function App() {
     };
   }, []);
   const [rolling, setRolling] = useState(false);
+  const [rollPending, setRollPending] = useState(false);
+  const pendingRoll = useRef(false);
+  const [dicePlayback, setDicePlayback] = useState<{ id: string; previous?: number[] | null; delay: number } | null>(null);
+  const previousDice = useRef<Room["dice"]>(null);
   const [motionBusy, setMotionBusy] = useState(false);
   const [purchase, setPurchase] = useState<GameEvent | null>(null);
   const [landing, setLanding] = useState<GameEvent | null>(null);
   const purchaseTimer = useRef(0);
   const seenRoom = useRef("");
   const acceptRoom = useCallback((next: Room) => {
-    setRoom(next);
+    if (next.phase !== "roll" || next.currentPlayerId !== selfId) {
+      pendingRoll.current = false;
+      setRollPending(false);
+    }
+    const priorDice = previousDice.current;
+    previousDice.current = next.dice;
+    setRoom((previous) => previous?.code === next.code && previous.theme === next.theme
+      && previous.status === "playing" && next.status === "playing"
+      ? { ...next, board: previous.board ?? next.board }
+      : next);
     if (seenRoom.current !== next.code) {
+      motionTimers.current.forEach(clearTimeout);
+      motionTimers.current = [];
       clearTimeout(purchaseTimer.current);
       setPurchase(null);
+      setLanding(null);
+      setDicePlayback(null);
+      setRolling(false);
+      setMotionBusy(false);
       seenRoom.current = next.code;
       seenEvent.current = next.lastEvent?.id || "";
       return;
@@ -219,33 +239,34 @@ function App() {
     if (!event || seenEvent.current === event.id) return;
     seenEvent.current = event.id;
     motionTimers.current.forEach(clearTimeout);
+    motionTimers.current = [];
     setRolling(false);
+    setDicePlayback(null);
     setMotionBusy(false);
     setLanding(null);
     if (isMovementEvent(event.kind)) {
       const lead = movementLead(event);
       const stepMs = movementStepMs(event);
+      const receivedAt = Date.now();
+      const showRoll = !document.hidden && shouldAnimateRoll(event, next.phase, receivedAt);
+      const playbackDelay = showRoll ? rollPlaybackDelay(event, receivedAt) : 0;
       clearTimeout(purchaseTimer.current);
       setPurchase(null);
       const remaining = Math.max(
         0,
-        (event.revealAt ||
-          Date.now() / 1000 +
-            lead / 1000 +
-            (movementSteps(event) * stepMs) / 1000) *
-          1000 -
-          Date.now(),
+        (event.revealAt !== undefined ? event.revealAt * 1000 - receivedAt :
+          lead + movementSteps(event) * stepMs) + playbackDelay,
       );
-      const rollingRemaining = Math.max(
-        0,
-        (event.startedAt || Date.now() / 1000) * 1000 + (event.kind === "roll" ? ROLL_MS : 0) - Date.now(),
-      );
-      setRolling(rollingRemaining > 0);
+      if (showRoll) {
+        setDicePlayback({ id: event.id, previous: priorDice, delay: playbackDelay });
+        setRolling(true);
+        playTableSound("roll");
+        motionTimers.current.push(window.setTimeout(() => setRolling(false), ROLL_MS));
+      }
       setMotionBusy(remaining > 0);
-      if (rollingRemaining > ROLL_MS * .65) playTableSound("roll");
-      const elapsed = Date.now() - (event.startedAt ?? Date.now() / 1000) * 1000;
+      const elapsed = receivedAt - (event.startedAt ?? receivedAt / 1000) * 1000;
       for (let step = 0; step < movementSteps(event); step++) {
-        const delay = lead + (step + .72) * stepMs - elapsed;
+        const delay = lead + playbackDelay + (step + .72) * stepMs - elapsed;
         if (delay > 0 && delay < remaining) {
           const playAt = Date.now() + delay;
           motionTimers.current.push(window.setTimeout(() => {
@@ -253,7 +274,6 @@ function App() {
           }, delay));
         }
       }
-      motionTimers.current.push(window.setTimeout(() => setRolling(false), rollingRemaining));
       if (remaining > 0) {
         motionTimers.current.push(window.setTimeout(() => {
           setMotionBusy(false);
@@ -288,6 +308,10 @@ function App() {
   const [zoom, setZoom] = useState(1);
   const [expanded, setExpanded] = useState(false);
   const [selectedSpace, setSelectedSpace] = useState<number | null>(null);
+  const selectBoardSpace = useCallback((index: number) => {
+    setError("");
+    setSelectedSpace(index);
+  }, []);
   const socket = useRef<WebSocket | null>(null);
   const playerId = selfId;
   const [seatKey] = useState(() => {
@@ -392,6 +416,8 @@ function App() {
           setError("");
         }
         if (packet.type === "error") {
+          pendingRoll.current = false;
+          setRollPending(false);
           setError(packet.message);
           leaveAfterQuit.current = false;
           setQuitPending(false);
@@ -400,6 +426,8 @@ function App() {
       candidate.onclose = (event) => {
         if (stopped || ws !== candidate) return;
         setConnected(false);
+        pendingRoll.current = false;
+        setRollPending(false);
         setQuitPending(false);
         if (event.code === 4403 || event.code === 4404) {
           stopped = true;
@@ -658,18 +686,17 @@ function App() {
     if (action === "counter") openTrade(trade.fromId, trade);
     else send(action, { tradeId: trade.id });
   };
+  const rulesButton = <button type="button" onClick={() => setRulesOpen(true)}>Rules</button>;
+  const accountButton = <button type="button" onClick={() => setAccountOpen(true)}>
+    {user ? "Account & stats" : "Sign in"}
+  </button>;
+  const themeLabel = dark ? "Switch to light mode" : "Switch to dark mode";
+  const toggleTheme = () => setDark((wasDark) => !wasDark);
   const globalControls = (
     <div className="global-controls">
-      <button onClick={() => setRulesOpen(true)}>Rules</button>
-      <button
-        onClick={() => setDark((wasDark) => !wasDark)}
-        aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      >
-        {dark ? "☀ Light" : "☾ Dark"}
-      </button>
-      <button onClick={() => setAccountOpen(true)}>
-        {user ? "Account & stats" : "Sign in"}
-      </button>
+      {rulesButton}
+      <button type="button" onClick={toggleTheme} aria-label={themeLabel}>{dark ? "☀ Light" : "☾ Dark"}</button>
+      {accountButton}
     </div>
   );
   const overlays = (
@@ -754,9 +781,6 @@ function App() {
       )}
     </>
   );
-  const secondsLeft = room?.turnDeadline
-    ? Math.max(0, Math.ceil(room.turnDeadline - now / 1000))
-    : null;
   const moving = room?.phase === "moving" || motionBusy;
   const timerDeadline = connected && !moving && room?.status === "playing" && !currentPlayer?.bankrupt
     ? room.phase === "auction" && room.auction?.bidders.includes(playerId) && room.auction.highBidder !== playerId
@@ -1009,9 +1033,7 @@ function App() {
           <div className="lobby-heading">
             <div className="eyebrow">PRIVATE GAME ROOM</div>
             <h1>
-              Waiting on your
-              <br />
-              <em>next big move.</em>
+              Waiting on your <em>next big move.</em>
             </h1>
             <p>Share the link. Pick your token. The world is almost yours.</p>
           </div>
@@ -1033,18 +1055,19 @@ function App() {
                     className={`seat ${p ? "occupied" : "empty"} ${p?.id === playerId ? "you" : ""}`}
                     key={p?.id || i}
                   >
+                    {p && p.id !== room.hostId && playerId === room.hostId && (
+                      <button type="button" className="seat-remove" aria-label={`Remove ${p.name} from lobby`}
+                        title={`Remove ${p.name}`} disabled={!connected}
+                        onClick={() => send("remove_lobby_player", { targetId: p.id })}>
+                        ×
+                      </button>
+                    )}
                     {p ? (
                       <>
                         <div
                           className="seat-token"
                           style={{
                             "--seat-color": displayPlayerColor(p.color, i),
-                            background: displayPlayerColor(p.color, i),
-                            borderRadius: "50%",
-                            width: 44,
-                            height: 44,
-                            display: "grid",
-                            placeItems: "center",
                           } as React.CSSProperties}
                         >
                           {i + 1}
@@ -1059,17 +1082,6 @@ function App() {
                         </div>
                         {p.id === room.hostId && (
                           <span className="host-tag">HOST</span>
-                        )}
-                        {playerId === room.hostId && p.id !== playerId && (
-                          <button
-                            type="button"
-                            className="text-button seat-remove"
-                            aria-label={`Remove ${p.name}`}
-                            disabled={!connected}
-                            onClick={() => send("remove_player", { targetId: p.id })}
-                          >
-                            Remove
-                          </button>
                         )}
                       </>
                     ) : (
@@ -1233,7 +1245,7 @@ function App() {
               </span>
               <button
                 className="primary-button start-button"
-                disabled={playerId !== room.hostId || room.players.length < 2}
+                disabled={!connected || playerId !== room.hostId || room.players.length < 2}
                 onClick={() => send("start")}
               >
                 {playerId === room.hostId
@@ -1253,11 +1265,17 @@ function App() {
   const spectating = !!currentPlayer?.quit;
   const canQuit = room.status === "playing" && !!currentPlayer && !currentPlayer.bankrupt;
   const isMyTurn = !spectating && active?.id === playerId;
+  const canRoll = isMyTurn && room.phase === "roll" && connected && !moving && !rollPending;
+  const rollDice = () => {
+    if (!canRoll || pendingRoll.current || !send("roll")) return;
+    pendingRoll.current = true;
+    setRollPending(true);
+  };
   const openQuit = (mode: "home" | "spectate") => {
     setError("");
     setQuitMode(mode);
   };
-  const auction = room.phase === "auction" ? room.auction : null;
+  const auction = room.phase === "auction" && !moving ? room.auction : null;
   const canAffordProperty = (currentPlayer?.cash ?? 0) >= (purchaseDeed?.price ?? 0);
   const activeName = active?.name || "The active player";
   const drawnCard = room.phase === "card" && !moving ? room.pendingCard : null;
@@ -1351,58 +1369,56 @@ function App() {
                     </span>
                     <span className="player-card-footer">
                       <AnimatedCash amount={p.cash} />
-                      {takingTurn && secondsLeft !== null && (
-                        <span className={`turn-countdown ${secondsLeft < 15 ? "urgent" : ""}`}>
-                          {secondsLeft}s
-                        </span>
-                      )}
+                      {takingTurn && room.turnDeadline && <TurnCountdown deadline={room.turnDeadline} />}
                     </span>
                   </button>
                 );
               })}
             </div>
           </section>
-          <nav className="table-shortcuts" aria-label="Table tools">
-            {!spectating && (
-              <>
-                <button type="button" disabled={moving} onClick={() => setPortfolioId(playerId)}>
-                  My properties
-                </button>
-                <button
-                  type="button"
-                  disabled={moving || !["roll", "end", "debt"].includes(room.phase) || !!room.pendingTrade || currentPlayer?.bankrupt}
-                  onClick={() => openTrade()}
-                >
-                  Make a trade
-                </button>
-              </>
+          <div className="table-options">
+            <nav className="table-shortcuts" aria-label="Table tools">
+              {!spectating && (
+                <>
+                  <button type="button" disabled={moving} onClick={() => setPortfolioId(playerId)}>
+                    My properties
+                  </button>
+                  <button
+                    type="button"
+                    disabled={moving || !["roll", "end", "debt"].includes(room.phase) || !!room.pendingTrade || currentPlayer?.bankrupt}
+                    onClick={() => openTrade()}
+                  >
+                    Make a trade
+                  </button>
+                </>
+              )}
+              <button type="button" aria-pressed={sound} onClick={() => {
+                if (!sound) {
+                  setTableSound(true);
+                  unlockTableSound();
+                }
+                setSound(!sound);
+              }}>{sound ? "Sound on" : "Sound off"}</button>
+            </nav>
+            <div className="table-invite">
+              <button type="button" className="subtle-button" onClick={copyInvite}>
+                {copied ? "Invite copied ✓" : "Invite friends ↗"}
+              </button>
+              <small>Room {room.code}</small>
+            </div>
+            {canQuit && (
+              <div className="quit-options">
+                <button type="button" className="secondary-action" onClick={() => openQuit("home")}>Quit game</button>
+                <button type="button" className="secondary-action" onClick={() => openQuit("spectate")}>Quit &amp; spectate</button>
+              </div>
             )}
-            <button type="button" aria-pressed={sound} onClick={() => {
-              if (!sound) {
-                setTableSound(true);
-                unlockTableSound();
-              }
-              setSound(!sound);
-            }}>{sound ? "Sound on" : "Sound off"}</button>
-          </nav>
-          <div className="table-invite">
-            <button type="button" className="subtle-button" onClick={copyInvite}>
-              {copied ? "Invite copied ✓" : "Invite friends ↗"}
-            </button>
-            <small>Room {room.code}</small>
+            {spectating && (
+              <div className="quit-options">
+                <span role="status">Spectating</span>
+                <a className="secondary-action" href="/">Back to home</a>
+              </div>
+            )}
           </div>
-          {canQuit && (
-            <div className="quit-options">
-              <button type="button" className="secondary-action" onClick={() => openQuit("home")}>Quit game</button>
-              <button type="button" className="secondary-action" onClick={() => openQuit("spectate")}>Quit &amp; spectate</button>
-            </div>
-          )}
-          {spectating && (
-            <div className="quit-options">
-              <span role="status">Spectating</span>
-              <a className="secondary-action" href="/">Back to home</a>
-            </div>
-          )}
         </aside>
         <div className="board-column">
           <div
@@ -1422,7 +1438,6 @@ function App() {
                       players={room.players}
                       player={currentPlayer}
                       connected={connected}
-                      now={now}
                       onBid={(amount) => send("bid", { amount })}
                       onPass={() => send("pass_bid")}
                     />
@@ -1437,7 +1452,9 @@ function App() {
                         MONOPOLY<span>{theme.id === "companies" ? "Company Exchange" : theme.title}</span>
                       </div>
                       <div className="center-dice">
-                        <Dice values={room.dice} rolling={rolling} large />
+                        <Dice values={room.dice} roll={dicePlayback} rolling={rolling}
+                          onRoll={canRoll ? rollDice : undefined}
+                          rollLabel={active?.jailed ? "Roll for doubles" : "Roll dice"} />
                         <span aria-live="polite">
                           {rolling
                             ? `${active?.name || "Player"} is rolling…`
@@ -1447,41 +1464,32 @@ function App() {
                                 ? `${room.dice[0] + room.dice[1]} spaces`
                                 : "Ready to roll"}
                         </span>
-                        {isMyTurn && room.phase === "roll" && (
-                          <button
-                            type="button"
-                            className="primary-button roll-button center-roll"
-                            disabled={moving || !connected}
-                            onClick={() => send("roll")}
-                          >
-                            {active?.jailed ? "Roll for doubles" : "Roll dice"}
-                          </button>
-                        )}
                       </div>
                     </div>
                   )}
                 </div>
-                {board.map((space, i) => (
-                  <BoardTile
-                    key={i}
-                    space={space}
-                    theme={theme.id}
-                    dark={dark}
-                    index={i}
-                    owned={room.owned || {}}
-                    current={moving ? undefined : room.currentPlayerId}
-                    selected={selectedSpace === i}
-                    buildings={room.buildings?.[String(i)] || 0}
-                    mortgaged={(room.mortgaged || []).includes(i)}
-                    purchased={purchase?.space === i}
-                    landed={landing?.to === i}
-                    players={room.players}
-                    onSelect={() => {
-                      setError("");
-                      setSelectedSpace(i);
-                    }}
-                  />
-                ))}
+                {board.map((space, i) => {
+                  const ownerIndex = room.players.findIndex((player) => player.id === room.owned?.[String(i)]);
+                  const owner = room.players[ownerIndex];
+                  return (
+                    <BoardTile
+                      key={i}
+                      space={space}
+                      theme={theme.id}
+                      dark={dark}
+                      index={i}
+                      ownerName={owner?.name}
+                      ownerColor={owner && displayPlayerColor(owner.color, ownerIndex)}
+                      active={!moving && active?.position === i}
+                      selected={selectedSpace === i}
+                      buildings={room.buildings?.[String(i)] || 0}
+                      mortgaged={room.mortgaged?.includes(i) ?? false}
+                      purchased={purchase?.space === i}
+                      landed={landing?.to === i}
+                      onSelect={selectBoardSpace}
+                    />
+                  );
+                })}
                 {moment && momentSpace !== undefined && (
                   <div className="board-moments">
                     <TileMoment key={moment.id} space={momentSpace} color={displayPlayerColor(momentOwner?.color)} purchase={!!purchase} />
@@ -1504,7 +1512,8 @@ function App() {
                       player={player}
                       index={index}
                       current={player.id === room.currentPlayerId}
-                      event={room.lastEvent}
+                      event={room.lastEvent?.playerId === player.id ? room.lastEvent : undefined}
+                      playbackDelay={dicePlayback?.id === room.lastEvent?.id ? dicePlayback?.delay : undefined}
                     />
                   ))}
                 </div>
@@ -1512,26 +1521,31 @@ function App() {
             </div>
           </div>
         </div>
-        <details
-          className="game-menu"
-          onBlur={(event) => {
-            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && event.currentTarget.open) {
-              event.currentTarget.open = false;
-              event.currentTarget.querySelector("summary")?.focus();
-            }
-          }}
-          onClick={(event) => {
-            if (event.target instanceof Element && event.target.closest("button")) {
-              event.currentTarget.open = false;
-            }
-          }}
-        >
-          <summary aria-label="Game menu"><span aria-hidden="true" /></summary>
-          {globalControls}
-        </details>
+        <div className="game-toolbar">
+          <button type="button" className="game-theme-button" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>
+            <span aria-hidden="true">{dark ? "☀" : "☾"}</span>
+          </button>
+          <details
+            className="game-menu"
+            onBlur={(event) => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && event.currentTarget.open) {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest("button")) {
+                event.currentTarget.open = false;
+              }
+            }}
+          >
+            <summary aria-label="Game menu"><span aria-hidden="true" /></summary>
+            <div className="global-controls">{rulesButton}{accountButton}</div>
+          </details>
+        </div>
         <aside className="action-rail" aria-label="Turn controls and table activity">
           <div className="board-size-controls" role="group" aria-label="Board size">
             <button
@@ -1655,7 +1669,7 @@ function App() {
                   <>
                     <h2>{activeName} has a payment to resolve.</h2>
                     {room.debt?.reconnectDeadline != null && (
-                      <p>Waiting for them to reconnect. The game continues in {Math.max(0, Math.ceil(room.debt.reconnectDeadline - now / 1000))}s.</p>
+                      <p>Waiting for them to reconnect. The game continues in <TurnCountdown deadline={room.debt.reconnectDeadline} />.</p>
                     )}
                   </>
                 )}
@@ -1692,14 +1706,14 @@ const F1_SHORT_LABELS: Record<string, string> = {
   "Jail / Just Visiting": "Jail / Visiting",
 };
 
-function BoardTile({
+const BoardTile = memo(function BoardTile({
   space,
   theme,
   dark,
   index,
-  players,
-  owned,
-  current,
+  ownerName,
+  ownerColor,
+  active,
   selected,
   onSelect,
   buildings,
@@ -1711,18 +1725,17 @@ function BoardTile({
   theme: ThemeId;
   dark: boolean;
   index: number;
-  players: Player[];
-  owned: Record<string, string>;
-  current?: string | null;
+  ownerName?: string;
+  ownerColor?: string;
+  active: boolean;
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (index: number) => void;
   buildings: number;
   mortgaged: boolean;
   purchased: boolean;
   landed: boolean;
 }) {
   const corner = index % 10 === 0;
-  const owner = players.find((p) => p.id === owned[String(index)]);
   const color = GROUP_COLORS[space.group || ""] || space.color || "#e5dfcf";
   const { row, col } = gridPosition(index);
   const side = corner ? undefined : row === 1 ? "top" : row === 11 ? "bottom" : col === 1 ? "left" : "right";
@@ -1740,7 +1753,7 @@ function BoardTile({
   return (
     <button
       type="button"
-      className={`tile ${corner ? "corner" : "edge"} ${property ? "property-tile" : "special-tile"} ${space.type === "go" ? `go-tile go-${theme}` : ""} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${landed ? "landed-tile" : ""} ${players.some((p) => p.id === current && p.position === index) ? "active-tile" : ""}`}
+      className={`tile ${corner ? "corner" : "edge"} ${property ? "property-tile" : "special-tile"} ${space.type === "go" ? `go-tile go-${theme}` : ""} ${selected ? "selected-tile" : ""} ${mortgaged ? "mortgaged-tile" : ""} ${purchased ? "purchased-tile" : ""} ${landed ? "landed-tile" : ""} ${active ? "active-tile" : ""}`}
       style={
         {
           "--tile-color": color,
@@ -1755,9 +1768,9 @@ function BoardTile({
       data-company-logo={logo ? logo[0] : undefined}
       data-circuit={circuit || undefined}
       data-landmark={landmark ? true : undefined}
-      onClick={onSelect}
-      title={[space.name, landmark?.landmark, owner?.name].filter(Boolean).join(" · ")}
-      aria-label={`${space.name}${space.type === "go" ? `, collect ${money(GO_SALARY)}` : ""}${space.price ? `, ${money(space.price)}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${owner ? `, owned by ${owner.name}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
+      onClick={() => onSelect(index)}
+      title={[space.name, landmark?.landmark, ownerName].filter(Boolean).join(" · ")}
+      aria-label={`${space.name}${space.type === "go" ? `, collect ${money(GO_SALARY)}` : ""}${space.price ? `, ${money(space.price)}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${ownerName ? `, owned by ${ownerName}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
       {landmark && (
@@ -1820,28 +1833,30 @@ function BoardTile({
           {mortgaged && <span className="tile-mortgage">MTG</span>}
         </div>
       )}
-      {owner && (
+      {ownerColor && (
         <span
           className="ownership-strip"
           aria-hidden="true"
-          style={
-            {
-              "--owner-color":
-                displayPlayerColor(owner.color, players.indexOf(owner)),
-            } as React.CSSProperties
-          }
+          style={{ "--owner-color": ownerColor } as React.CSSProperties}
         />
       )}
     </button>
   );
+});
+
+function TurnCountdown({ deadline }: { deadline: number }) {
+  const now = useDeadlineClock(deadline);
+  const secondsLeft = Math.max(0, Math.ceil(deadline - now / 1000));
+  return <span className={`turn-countdown ${secondsLeft < 15 ? "urgent" : ""}`}>{secondsLeft}s</span>;
 }
 
-function AnimatedCash({ amount }: { amount: number }) {
+const AnimatedCash = memo(function AnimatedCash({ amount }: { amount: number }) {
   const [display, setDisplay] = useState(amount);
   const previous = useRef(amount);
   useEffect(() => {
     const start = previous.current;
     previous.current = amount;
+    if (start === amount) return;
     let frame = 0;
     const startTime = performance.now();
     const tick = (now: number) => {
@@ -1863,6 +1878,6 @@ function AnimatedCash({ amount }: { amount: number }) {
       ${display.toLocaleString()}
     </strong>
   );
-}
+});
 
 export default App;

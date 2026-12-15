@@ -1,0 +1,95 @@
+.lobby-shell .lobby-content {
+  width: min(980px, calc(100% - 32px));
+  max-width: none;
+  margin: clamp(22px, 4vw, 52px) auto 26px;
+}
+.lobby-shell .lobby-heading {
+  text-align: left;
+  margin-bottom: clamp(16px, 2.6vw, 28px);
+}
+.lobby-shell .lobby-heading h1 {
+  max-width: 19ch;
+  font-size: clamp(30px, 5vw, 52px);
+  line-height: 1.04;
+  margin-bottom: 8px;
+}
+.lobby-shell .lobby-heading p { margin: 0; }
+.lobby-shell .lobby-panel { padding: clamp(12px, 2.5vw, 26px); }
+.lobby-shell .seat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: clamp(8px, 1.25vw, 14px);
+  margin: 14px 0 18px;
+}
+.lobby-shell .seat {
+  min-width: 0;
+  height: auto;
+  min-height: 108px;
+  padding: 15px 8px 12px;
+  gap: 4px;
+  text-align: center;
+}
+.lobby-shell .seat-token {
+  width: 35px;
+  height: 35px;
+  margin: 0 0 3px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--seat-color, var(--surface-alt));
+  font-size: 16px;
+}
+.lobby-shell .seat-token.ghost {
+  border: 1px dashed var(--line);
+  color: var(--muted);
+}
+.lobby-shell .seat-name {
+  max-width: 100%;
+  font-size: 12px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.lobby-shell .seat-state { margin-top: 2px; }
+.lobby-shell .host-tag { inset: 7px auto auto 7px; }
+.seat-remove {
+  position: absolute;
+  inset: 4px 4px auto auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 21px/1 system-ui, sans-serif;
+}
+.seat-remove:hover:not(:disabled),
+.seat-remove:focus-visible {
+  background: var(--surface-alt);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.seat-remove:focus-visible { outline: 2px solid var(--accent); }
+.lobby-shell .lobby-customization,
+.lobby-shell .lobby-settings {
+  gap: 12px 18px;
+  padding-block: 16px;
+}
+.lobby-shell .lobby-customization { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.lobby-shell .lobby-settings {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content;
+}
+.lobby-shell .lobby-settings > :is(div, small) { grid-column: 1 / -1; }
+.lobby-shell .lobby-settings > button { min-height: 39px; }
+.lobby-shell .lobby-footer { gap: 12px; }
+.lobby-shell .start-button { min-width: min(190px, 100%); }
+@media (max-width: 620px) {
+  .lobby-shell .lobby-content { width: calc(100% - 22px); }
+  .lobby-shell .seat-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr)); }
+  .lobby-shell .lobby-customization { grid-template-columns: minmax(0, 1fr); }
+  .lobby-shell .lobby-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lobby-shell .lobby-settings > button { grid-column: 1 / -1; justify-self: start; }
+  .lobby-shell .lobby-footer { align-items: stretch; flex-direction: column; }
+}

@@ -47,6 +47,7 @@ AUCTION_BID_INCREMENT = 10
 LOBBY_IDLE_SECONDS = 60 * 60
 CLOSED_ROOM_SECONDS = 24 * 60 * 60
 DEBT_RECONNECT_SECONDS = 120
+LOBBY_REMOVE_ACTIONS = ("remove_player", "remove_lobby_player")
 PAWN_COLORS = ["#db4771", "#357ce0", "#e5a524", "#8653ca", "#159d82", "#ed793e", "#29bed0", "#8794a7"]
 
 COLORS = {
@@ -250,15 +251,22 @@ class CreateRoom(BaseModel):
 class JoinRoom(CreateRoom):
     pass
 
-def save_rooms() -> None:
+def save_rooms(codes: set[str]) -> None:
     if db is not None:
-        for code, room in rooms.items():
-            db.collection(ROOMS_COLLECTION).document(code).set(room)
+        collection = db.collection(ROOMS_COLLECTION)
+        for code in codes:
+            collection.document(code).set(rooms[code])
         return
     DATA_DIR.mkdir(exist_ok=True)
     temp = DATA_FILE.with_suffix(".tmp")
     temp.write_text(json.dumps(rooms, ensure_ascii=False, indent=2), encoding="utf-8")
     temp.replace(DATA_FILE)
+
+async def persist_rooms(codes: set[str]) -> None:
+    if db is None:
+        save_rooms(codes)
+    else:
+        await asyncio.to_thread(save_rooms, codes)
 
 def safe_room(code: str) -> dict[str, Any]:
     room = rooms.get(code.upper())
@@ -294,7 +302,7 @@ def expire_rooms(now: float) -> list[str]:
         for code in expired:
             rooms.pop(code)
         try:
-            save_rooms()
+            save_rooms(set())
         except OSError:
             rooms.update(expired)
             raise
@@ -781,18 +789,20 @@ def require_turn(room: dict[str, Any], player_id: str, phase: str | None = None)
 
 def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -> None:
     action = packet.get("action")
-    if action == "remove_player":
+    if action in LOBBY_REMOVE_ACTIONS:
         if room["status"] != "lobby" or player_id != room["hostId"]:
-            raise ValueError("Only the host can remove players from the lobby.")
-        target = player_by_id(room, packet.get("targetId"))
-        if not target or target["id"] == player_id:
-            raise ValueError("Choose another player in the lobby.")
-        target_id = target["id"]
+            raise ValueError("Only the host can remove players before the game starts.")
+        target_id = packet.get("targetId")
+        if not isinstance(target_id, str) or target_id == player_id:
+            raise ValueError("Choose another player to remove.")
+        target = player_by_id(room, target_id)
+        if not target:
+            raise ValueError("That player has already left the lobby.")
         room["players"].remove(target)
-        room["_seatKeys"].pop(target_id, None)
+        room.get("_seatKeys", {}).pop(target_id, None)
         room.setdefault("_removedPlayerIds", []).append(target_id)
-        if uid := room["_seatAccounts"].pop(target_id, None):
-            room["_accounts"].pop(uid, None)
+        if uid := room.get("_seatAccounts", {}).pop(target_id, None):
+            room.get("_accounts", {}).pop(uid, None)
             room.setdefault("_removedAccountIds", []).append(uid)
         add_log(room, f"{target['name']} was removed from the lobby.")
         return
@@ -1273,7 +1283,7 @@ async def create_room(data: CreateRoom, request: Request):
                 "_seatAccounts": {data.playerId: uid} if uid else {}, "_economyScale": ECONOMY_SCALE,
                 "_lobbyActiveAt": time.time()}
         rooms[code] = room
-        save_rooms()
+        await persist_rooms({code})
         return {"room": public_room(room, data.playerId), "selfId": data.playerId}
 
 @app.post("/api/rooms/{code}/join")
@@ -1319,7 +1329,7 @@ async def join_room(code: str, data: JoinRoom, request: Request):
                 room.setdefault("_seatAccounts", {})[player_id] = uid
             add_log(room, f"{name} joined the table.", player_ids=(player_id,))
             room["_lobbyActiveAt"] = time.time()
-        save_rooms()
+        await persist_rooms({room["code"]})
     await broadcast(room["code"])
     return {"room": public_room(room, player_id), "selfId": player_id}
 
@@ -1383,7 +1393,7 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
                     card[clock] += max(0, now - paused_at)
             else:
                 reset_deadline(room)
-        save_rooms()
+        await persist_rooms({room_code})
     await broadcast(room_code)
     try:
         while True:
@@ -1401,6 +1411,9 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
                 if room is None or room_has_expired(room, time.time()):
                     await websocket.close(code=4404)
                     return
+                if not player_by_id(room, playerId):
+                    await websocket.close(code=4403)
+                    return
                 action_id = packet.get("requestId")
                 key = f"{playerId}:{action_id}" if action_id else None
                 if key and key in room.get("_requestIds", []):
@@ -1411,12 +1424,12 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
                     if key:
                         room.setdefault("_requestIds", []).append(key)
                         room["_requestIds"] = room["_requestIds"][-100:]
-                    save_rooms()
+                    await persist_rooms({room_code})
                 except (ValueError, TypeError, KeyError) as error:
                     rooms[room_code] = previous
                     await websocket.send_json({"type": "error", "message": str(error)})
                     continue
-                if packet.get("action") == "remove_player":
+                if packet.get("action") in LOBBY_REMOVE_ACTIONS:
                     removed_sockets = detach_room_sockets(room_code, packet["targetId"])
             if removed_sockets:
                 await asyncio.gather(*(socket.close(code=4403) for socket in removed_sockets), return_exceptions=True)
@@ -1436,7 +1449,7 @@ async def room_socket(websocket: WebSocket, code: str, playerId: str = "", seatK
                         now = time.time()
                         room.setdefault("_clockPausedAt", now)
                         room.setdefault("_abandonedAt", now)
-                    save_rooms()
+                    await persist_rooms({room_code})
                     disconnected = True
         if disconnected:
             await broadcast(room_code)
@@ -1497,22 +1510,23 @@ def tick_room(room, now):
 async def room_clock():
     next_expiry_check = 0
     next_save_retry = 0
-    needs_save = False
+    pending_saves: set[str] = set()
     while True:
         await asyncio.sleep(.2)
         expired_sockets = []
         async with lock:
             now = time.time()
             changed = [code for code, room in rooms.items() if tick_room(room, now)]
-            needs_save = needs_save or bool(changed)
-            if needs_save and now >= next_save_retry:
+            pending_saves.update(changed)
+            pending_saves.intersection_update(rooms)
+            if pending_saves and now >= next_save_retry:
                 try:
-                    save_rooms()
+                    await persist_rooms(pending_saves)
                 except (OSError, GoogleAPIError):
                     next_save_retry = now + 1
                     logger.exception("Could not save room clock changes. Retrying.")
                 else:
-                    needs_save = False
+                    pending_saves.clear()
             if now >= next_expiry_check:
                 next_expiry_check = now + 30
                 try:

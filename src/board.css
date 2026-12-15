@@ -703,11 +703,6 @@
   font: 11px "DM Mono", monospace;
   color: #726e5c;
 }
-.center-roll {
-  width: auto;
-  min-width: 106px;
-  padding-inline: 12px;
-}
 .board-focused .game-layout {
   --board-limit: 1120px;
 }
@@ -899,9 +894,6 @@
   width: clamp(26px, 3.3cqw, 44px);
   height: clamp(36px, 4.4cqw, 59px);
   transform: translate(-50%, -50%);
-  transition:
-    left 300ms linear,
-    top 300ms linear;
   filter: drop-shadow(0 3px 2px #251c2d3a);
   pointer-events: none;
 }
@@ -1064,10 +1056,6 @@
   .center-dice {
     gap: 7px;
     margin-top: 12px;
-  }
-  .center-roll {
-    min-height: 35px;
-    height: auto;
   }
   .theme-options {
     grid-template-columns: 1fr;

@@ -8,6 +8,7 @@ import { CircuitOutline } from "./CircuitOutline";
 import { SpecialSpaceMark } from "./SpecialSpaceMark";
 import { specialSpaceKind } from "./boardSymbols";
 import { LANDMARKS, landmarkPhotoUrl } from "./landmarks";
+import { useDeadlineClock } from "./useDeadlineClock";
 export function Modal({
   title,
   onClose,
@@ -582,13 +583,12 @@ export function DeedCard({
   );
 }
 
-export function AuctionPanel({ auction, space, players, player, connected, now, onBid, onPass }: {
+export function AuctionPanel({ auction, space, players, player, connected, onBid, onPass }: {
   auction: NonNullable<Room["auction"]>;
   space: NonNullable<Room["board"]>[number];
   players: Player[];
   player: Player | undefined;
   connected: boolean;
-  now: number;
   onBid: (amount: number) => void;
   onPass: () => void;
 }) {
@@ -599,6 +599,7 @@ export function AuctionPanel({ auction, space, players, player, connected, now, 
   const min = Math.max(auction.openingBid, auction.highBid + AUCTION_BID_INCREMENT);
   const max = player?.cash ?? 0;
   const amount = draft === undefined ? min : Number(draft);
+  const now = useDeadlineClock(auction.deadline);
   const remaining = Math.min(auction.duration, Math.max(0, auction.deadline - now / 1000));
   const inAuction = !!player && auction.bidders.includes(player.id);
   const leading = !!player && player.id === auction.highBidder;
