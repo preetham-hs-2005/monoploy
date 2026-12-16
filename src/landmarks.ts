@@ -6,6 +6,8 @@ type Landmark = {
   license: string;
   licenseUrl?: string;
   focus?: string;
+  nightFilter?: "moonlight" | "floodlit";
+  night?: Pick<Landmark, "author" | "source" | "license" | "licenseUrl">;
 };
 
 export const LANDMARKS: Record<string, Landmark> = {
@@ -18,6 +20,78 @@ export const LANDMARKS: Record<string, Landmark> = {
     licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
     focus: "50% 51%",
   },
+  "Tunis": {
+    asset: "tunis.jpg",
+    landmark: "Sidi Bou Said",
+    author: "Zinneke",
+    source: "https://commons.wikimedia.org/wiki/File:Sidi_Bou_Said_Blo_Dier.jpg",
+    license: "CC BY-SA 3.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    focus: "31% 50%",
+    nightFilter: "moonlight"
+  },
+  "Bangalore": {
+    asset: "bangalore.jpg",
+    landmark: "Vidhana Soudha",
+    author: "iMahesh",
+    source: "https://commons.wikimedia.org/wiki/File:Vidhana_Soudha_%28Bengaluru%29_-_View_of_the_central_dome_and_front_portico_with_the_motto_inscription.jpg",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    nightFilter: "floodlit",
+  },
+  "Maldives": {
+    asset: "maldives.jpg",
+    landmark: "Kihavah Island",
+    author: "Matheenfaiz",
+    source: "https://commons.wikimedia.org/wiki/File:Anantara_Kihavah_-_Aerial_Hero_Shot_2024.jpg",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    nightFilter: "moonlight"
+  },
+  "Berlin": {
+    asset: "berlin.jpg",
+    landmark: "Brandenburg Gate",
+    author: "Roy Zuo",
+    source: "https://commons.wikimedia.org/wiki/File:%2820250604%29_Berlin_Brandenburg_Gate_from_east.jpg",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    night: {
+      author: "KK nationsonline",
+      source: "https://commons.wikimedia.org/wiki/File:Brandenburg-Gate-Berlin-at-night.jpg",
+      license: "CC BY-SA 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+  },
+  "Toronto": {
+    asset: "toronto.jpg",
+    landmark: "CN Tower",
+    author: "Daynarama",
+    source: "https://commons.wikimedia.org/wiki/File:Toronto-skyline.jpg",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    focus: "37% 50%",
+    night: {
+      author: "David Sky",
+      source: "https://commons.wikimedia.org/wiki/File:Toronto-Canada-skyline-night.jpg",
+      license: "CC BY-SA 3.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/"
+    }
+  },
+  "Los Angeles": {
+    asset: "los-angeles.jpg",
+    landmark: "Downtown Los Angeles",
+    author: "Basil D Soufi",
+    source: "https://commons.wikimedia.org/wiki/File:Downtown_Los_Angeles_Skyline.jpg",
+    license: "CC BY-SA 3.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/",
+    night: {
+      author: "Camiloarenivar",
+      source: "https://commons.wikimedia.org/wiki/File:Downtown_Los_Angeles_at_Night.jpg",
+      license: "CC BY-SA 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+  },
+  // Older rooms keep their original board until the game ends.
   "Marrakesh": {
     asset: "marrakesh.jpg",
     landmark: "Koutoubia Mosque",
@@ -199,5 +273,5 @@ export const LANDMARKS: Record<string, Landmark> = {
 };
 
 export function landmarkPhotoUrl(landmark: Landmark, dark: boolean) {
-  return `${import.meta.env.BASE_URL}landmarks/${dark ? "night/" : ""}${landmark.asset}`;
+  return `${import.meta.env.BASE_URL}landmarks/${dark && !landmark.nightFilter ? "night/" : ""}${landmark.asset}`;
 }

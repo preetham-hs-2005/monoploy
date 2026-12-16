@@ -14,9 +14,9 @@ F1 = [
     "Silverstone", "Spa", "Suzuka", "Monza", "Monaco",
 ]
 PLACES = [
-    "Cairo", "Marrakesh", "Mumbai", "Delhi", "Bangkok", "Seoul", "Singapore", "Hong Kong",
-    "Rio de Janeiro", "Buenos Aires", "Mexico City", "Barcelona", "Rome", "Amsterdam",
-    "Sydney", "Melbourne", "Auckland", "Tokyo", "Dubai", "New York", "London", "Paris",
+    "Tunis", "Cairo", "Bangalore", "Mumbai", "Maldives", "Seoul", "Hong Kong", "Tokyo",
+    "Rio de Janeiro", "Buenos Aires", "Mexico City", "Barcelona", "Rome", "Berlin",
+    "Melbourne", "Auckland", "Sydney", "Toronto", "Los Angeles", "New York", "London", "Paris",
 ]
 GROUP_COLORS = {
     "brown": "#995137", "light-blue": "#27b7e0", "pink": "#e747a3", "orange": "#f18b24",

@@ -167,10 +167,42 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual(game.public_room(self.room,'host')['phase'],'buy')
         game.execute(self.room,'host',{'action':'buy'})
         self.assertEqual(self.room['owned']['3'],'host')
+        self.assertEqual(game.public_room(self.room)['deedSales']['3']['amount'], 600)
         self.assertEqual((self.room['phase'], self.room['currentPlayerId']), ('roll', 'guest'))
         self.assertEqual(self.room['logPlayerIds'][-2:], [{'ids': ['host']}, {'ids': ['guest']}])
         self.assertEqual((self.room['lastEvent']['kind'], self.room['lastEvent']['space'], self.room['lastEvent']['amount']), ('buy', 3, 600))
         self.assertTrue(any(call.kwargs.get('propertiesBought')==1 for call in self.stats.call_args_list))
+    def test_deed_records_final_bid_and_clears_on_bank_return(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        game.start_auction(self.room, 3)
+        game.execute(self.room, 'guest', {'action': 'bid', 'amount': 975})
+        game.execute(self.room, 'host', {'action': 'pass_bid'})
+        view = game.public_room(self.room, 'host')
+        self.assertEqual(view['board'][3]['price'], 600)
+        self.assertEqual(view['deedSales']['3'], {'amount': 975, 'buyerId': 'guest'})
+        game.return_deeds_to_bank(self.room, 'guest')
+        self.assertNotIn('3', self.room['deedSales'])
+
+    def test_go_card_in_log_on_reveal_and_during_move_without_early_payment(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        with patch.object(game.random, 'randint', side_effect=[1, 1]), patch.object(game.random, 'choice', return_value=('Advance to GO. Collect $2,000.', 'go')):
+            game.execute(self.room, 'host', {'action': 'roll'})
+        self.assertNotIn('Advance to GO', ' '.join(game.public_room(self.room, 'guest')['log']))
+        self.room['_revealAt'] = time.time() - 1
+        card = self.room['pendingCard']
+        for viewer in ['host', 'guest', 'spectator']:
+            view = game.public_room(self.room, viewer)
+            self.assertIn('Host drew Community Chest — Advance to GO', view['log'][-1])
+            self.assertEqual(view['logPlayerIds'][-1], {'ids': ['host']})
+        game.execute(self.room, 'host', {'action': 'continue_card', 'cardId': card['id']})
+        game.tick_board_card(self.room, card['closingAt'])
+        moving = game.public_room(self.room, 'guest')
+        self.assertIn('Advance to GO', moving['lastAction'])
+        self.assertEqual(moving['players'][0]['cash'], 15000)
+        self.room['_revealAt'] = time.time() - 1
+        self.assertEqual(game.public_room(self.room)['players'][0]['cash'], 17000)
+        self.assertEqual(sum('Advance to GO' in item for item in self.room['log']), 1)
+
     def test_chest_is_hidden_then_waits_to_apply_cash_until_the_card_returns(self):
         game.execute(self.room, 'host', {'action': 'start'})
         with patch.object(game.random, 'randint', side_effect=[1, 1]), patch.object(game.random, 'choice', return_value=('Bank error. Collect $2,000.', 2000)):
@@ -224,6 +256,9 @@ class SessionFeatures(unittest.TestCase):
             self.assertTrue(game.tick_board_card(self.room, first['closingAt']))
         self.assertEqual(self.room['lastEvent']['path'], [35, 34, 33])
         self.assertEqual(self.room['lastEvent']['stepSeconds'], game.CARD_STEP_SECONDS)
+        visible = game.public_room(self.room, 'guest')
+        self.assertIn('Go back three spaces to Community Chest.', visible['lastAction'])
+        self.assertNotIn('school fees', ' '.join(visible['log']))
         second = self.room['pendingCard']
         self.assertEqual((second['deck'], second['space']), ('chest', 33))
         self.assertIsNone(game.public_room(self.room, 'host')['pendingCard'])
@@ -279,7 +314,7 @@ class SessionFeatures(unittest.TestCase):
                          ('debt', 'guest', 1500))
 
     def test_alternative_boards_share_card_purchase_auction_and_trade_flow(self):
-        examples = [('f1', 'Las Vegas', 'Monaco', 'Safety Car'), ('places', 'Marrakesh', 'Paris', 'Atlantic Rail')]
+        examples = [('f1', 'Las Vegas', 'Monaco', 'Safety Car'), ('places', 'Cairo', 'Paris', 'Atlantic Rail')]
         for theme, first_deed, destination, transport in examples:
             with self.subTest(board=theme):
                 room = deepcopy(self.room)
@@ -303,6 +338,7 @@ class SessionFeatures(unittest.TestCase):
                 room['_revealAt'] = time.time() - 1
                 card = game.public_room(room)['pendingCard']
                 self.assertEqual(card['description'], f'Advance to {destination}.')
+                self.assertIn(card['description'], game.public_room(room, 'host')['log'][-1])
                 game.execute(room, 'guest', {'action': 'continue_card', 'cardId': card['id']})
                 game.tick_board_card(room, card['closingAt'])
                 self.assertEqual((room['lastEvent']['kind'], room['lastEvent']['to']), ('card_move', 39))

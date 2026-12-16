@@ -33,7 +33,7 @@ html[data-theme="dark"] {
   --control: #f6f6f7;
   --control-ink: #141417;
   --board-grid: #38383d;
-  --tile-base: #151517;
+  --tile-base: #000;
   --board-center: #101012;
   --token-outline: #fafafe;
   --spill-alpha: 55%;
@@ -143,29 +143,6 @@ html[data-theme] .tile:not(.go-tile) {
   background: var(--tile-base);
   color: var(--ink);
 }
-html[data-theme] .tile.property-tile {
-  background: color-mix(in srgb, var(--tile-color) 9%, var(--tile-base));
-}
-html[data-theme] .tile[data-development] {
-  --development-glow: #44c6c1;
-  --development-light: 16%;
-  background:
-    radial-gradient(ellipse at var(--development-origin),
-      color-mix(in srgb, var(--development-glow) var(--development-light), transparent),
-      transparent 82%),
-    color-mix(in srgb, var(--tile-color) 9%, var(--tile-base));
-}
-html[data-theme="dark"] .tile[data-development] {
-  --development-light: 21%;
-}
-html[data-theme] .tile[data-development="5"] {
-  --development-glow: #ffbd52;
-  --development-light: 25%;
-}
-.tile[data-edge="top"] { --development-origin: center top; }
-.tile[data-edge="bottom"] { --development-origin: center bottom; }
-.tile[data-edge="left"] { --development-origin: left center; }
-.tile[data-edge="right"] { --development-origin: right center; }
 html[data-theme] :is(.tile-name, .tile-mark, .special-name) { color: var(--ink); }
 html[data-theme] :is(.tile-content small, .center-dice > span) { color: var(--muted); }
 html[data-theme] .board-center {
@@ -236,11 +213,13 @@ html[data-theme] .tile.active-tile:not(.go-tile) { box-shadow: inset 0 0 0 2px v
   width: var(--light-reach);
 }
 .board-pawn {
-  --dot-size: clamp(11px, 2.7cqw, 25px);
+  --dot-size: 2.24cqw;
   width: var(--dot-size);
   height: var(--dot-size);
   filter: none;
 }
+.board-pawn:is([data-occupants="4"], [data-occupants="5"]) { --dot-size: 1.58cqw; }
+.board-pawn .token-dot { font-size: calc(var(--dot-size) * .6); }
 .token-dot,
 .player-cards .player-token {
   display: grid;
@@ -271,8 +250,8 @@ html[data-theme] .tile.active-tile:not(.go-tile) { box-shadow: inset 0 0 0 2px v
   box-shadow: 0 0 0 2px var(--pawn-color);
 }
 .current-pawn .token-dot {
-  outline: 2px solid var(--pawn-color);
-  outline-offset: 2px;
+  outline: .14cqw solid var(--pawn-color);
+  outline-offset: .13cqw;
   box-shadow: 0 0 15px var(--pawn-color);
 }
 .moving-pawn .token-dot {

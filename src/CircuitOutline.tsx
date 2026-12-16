@@ -34,7 +34,7 @@ export function CircuitOutline({ name, detail = false }: { name: string; detail?
       aria-hidden={!detail || undefined}
       focusable="false"
     >
-      <use href={`${import.meta.env.BASE_URL}f1-circuits.svg#${layout}`} width="100%" height="100%" />
+      <use href={`${import.meta.env.BASE_URL}f1-circuits.svg#${layout}${detail ? "" : "-tile"}`} width="100%" height="100%" />
     </svg>
   );
 }

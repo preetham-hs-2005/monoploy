@@ -18,7 +18,9 @@ import {
 import { GameLog } from "./GameLog";
 import { DrawnCard } from "./DrawnCard";
 import { CircuitOutline } from "./CircuitOutline";
-import { BoardSymbol } from "./BoardSymbol";
+import { AtlasLettering } from "./AtlasLettering";
+import { AtlasArt, AtlasMap } from "./AtlasArt";
+import { BoardSymbol, PaddockIcon } from "./BoardSymbol";
 import { CompanyLogo, CompanyLogoDefinitions } from "./CompanyLogo";
 import { COMPANY_LOGOS } from "./companyLogos";
 import { rentLabel } from "./propertyRent";
@@ -1271,19 +1273,33 @@ function App() {
       {theme.id === "companies" && <CompanyLogoDefinitions />}
       {dark && theme.id === "places" && (
         <svg className="landmark-photo-filters" width="0" height="0" aria-hidden="true">
-          {/* Remove blue from dark areas while preserving lit features. */}
+          {/* The blue sky and warm stone separate by chroma, even at identical brightness. */}
+          <filter id="atlas-floodlit" colorInterpolationFilters="sRGB">
+            <feColorMatrix in="SourceGraphic" result="stone"
+              values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  17 0 -17 0 .12"/>
+            <feColorMatrix in="SourceGraphic" result="lights"
+              values=".95 .25 0 0 -.22  .12 1.1 .1 0 -.24  .1 .4 .91 0 -.20  0 0 0 1 0"/>
+            <feComposite in="lights" in2="stone" operator="in" result="building"/>
+            <feFlood floodColor="#020408" result="sky"/>
+            <feComposite in="building" in2="sky" operator="over"/>
+          </filter>
+          <filter id="atlas-moonlight" colorInterpolationFilters="sRGB">
+            <feColorMatrix values=".58 .08 0 0 -.17
+                                   .15 .59 .12 0 -.21
+                                   .12 .30 .67 0 -.25
+                                   0 0 0 1 0" />
+          </filter>
+          {/* Keep black skies and neutralize tungsten light without flattening reflections. */}
           <filter id="landmark-night-sky" colorInterpolationFilters="sRGB">
-            <feColorMatrix in="SourceGraphic" result="blueMask"
-              values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -10 0 10 0 -.12" />
-            <feColorMatrix in="SourceGraphic" result="shadowMask"
-              values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 -3 0 2" />
-            <feComposite in="blueMask" in2="shadowMask" operator="in" result="blueShadows" />
-            <feFlood floodColor="#000" />
-            <feComposite in2="blueShadows" operator="in" result="blackSky" />
-            <feMerge>
-              <feMergeNode in="SourceGraphic" />
-              <feMergeNode in="blackSky" />
-            </feMerge>
+            <feColorMatrix values=".60 .18 .13 0 0
+                                   .26 .66 .12 0 0
+                                   .40 .20 .62 0 0
+                                   0 0 0 1 0" />
+            <feComponentTransfer>
+              <feFuncR type="linear" slope="1.2" intercept="-.06"/>
+              <feFuncG type="linear" slope="1.24" intercept="-.075"/>
+              <feFuncB type="linear" slope="1.31" intercept="-.16"/>
+            </feComponentTransfer>
           </filter>
         </svg>
       )}
@@ -1442,6 +1458,7 @@ function App() {
                   ) : (
                     <div className="edition-console">
                       {theme.id === "companies" && <ExchangeChart />}
+                      {theme.id === "places" && <AtlasMap />}
                       {theme.id === "f1" && (
                         <img className="f1-straight" src={dark ? f1StraightNight : f1StraightDay}
                           alt="" draggable={false} />
@@ -1479,6 +1496,7 @@ function App() {
                       ownerName={owner?.name}
                       ownerColor={owner && displayPlayerColor(owner.color, ownerIndex)}
                       rent={room.rentQuotes?.[String(i)]}
+                      occupied={room.players.some(p => !p.bankrupt && p.position === i)}
                       active={!moving && active?.position === i}
                       selected={selectedSpace === i}
                       buildings={room.buildings?.[String(i)] || 0}
@@ -1504,11 +1522,15 @@ function App() {
                     </div>
                   </div>
                 )}
+                <div className="cell-bars" aria-hidden="true">
+                  <i/><i/><i/><i/><i/><i/>
+                </div>
                 <div className="pawn-layer">
                   {room.players.map((player, index) => (
                     <Pawn
                       key={player.id}
                       player={player}
+                      occupants={room.players.filter(p => !p.bankrupt && p.position === player.position && (player.position !== 10 || !!p.jailed === !!player.jailed)).map(p => p.id)}
                       index={index}
                       current={player.id === room.currentPlayerId}
                       event={room.lastEvent?.playerId === player.id ? room.lastEvent : undefined}
@@ -1662,22 +1684,6 @@ function App() {
   );
 }
 
-const F1_LABEL_BREAKS: Record<string, string> = {
-  Barcelona: "Barce\u00adlona",
-  Hungaroring: "Hunga\u00adroring",
-  Melbourne: "Mel\u00adbourne",
-  Montreal: "Mon\u00adtreal",
-  Shanghai: "Shang\u00adhai",
-  Silverstone: "Silver\u00adstone",
-  Simulator: "Simu\u00adlator",
-  Singapore: "Singa\u00adpore",
-  Zandvoort: "Zand\u00advoort",
-};
-const F1_SHORT_LABELS: Record<string, string> = {
-  "Community Chest": "Chest",
-  "Jail / Just Visiting": "Jail / Visiting",
-};
-
 const BoardTile = memo(function BoardTile({
   space,
   theme,
@@ -1687,6 +1693,7 @@ const BoardTile = memo(function BoardTile({
   ownerColor,
   rent,
   active,
+  occupied,
   selected,
   onSelect,
   buildings,
@@ -1702,6 +1709,7 @@ const BoardTile = memo(function BoardTile({
   ownerColor?: string;
   rent?: number;
   active: boolean;
+  occupied: boolean;
   selected: boolean;
   onSelect: (index: number) => void;
   buildings: number;
@@ -1728,8 +1736,8 @@ const BoardTile = memo(function BoardTile({
   const compactValue = amount != null && amount >= 1000 && amount % 10 === 0 && !(ownerName && space.type === "utility")
     ? `$${amount / 1000}k`
     : value;
-  const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
-  const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
+  const tileLabel = space.name;
+
   return (
     <button
       type="button"
@@ -1742,12 +1750,13 @@ const BoardTile = memo(function BoardTile({
           gridColumn: col,
         } as React.CSSProperties
       }
+      data-occupied={occupied || undefined}
       data-edge={side}
       data-space={index}
       data-space-kind={special || symbol}
       data-development={buildings > 0 ? buildings : undefined}
       data-company-logo={logo ? logo[0] : undefined}
-      data-circuit={circuit || undefined}
+      data-circuit={circuit ? space.name : undefined}
       data-landmark={landmark ? true : undefined}
       onClick={() => onSelect(index)}
       title={[space.name, landmark?.landmark, ownerName, property && value ? `${valueLabel} ${ownerName ? rentLabel(space, rent) : value}` : null].filter(Boolean).join(" · ")}
@@ -1756,7 +1765,7 @@ const BoardTile = memo(function BoardTile({
     >
       {landmark && (
         <span className="tile-landmark" aria-hidden="true">
-          <img src={landmarkPhotoUrl(landmark, dark)} data-night={dark || undefined} alt="" decoding="async"
+          <img src={landmarkPhotoUrl(landmark, dark)} data-night={dark ? landmark.nightFilter ?? true : undefined} alt="" decoding="async"
             style={{ objectPosition: landmark.focus }} />
         </span>
       )}
@@ -1773,14 +1782,38 @@ const BoardTile = memo(function BoardTile({
           )}
         </div>
       )}
-      {space.type === "go" ? (
+      {special === "jail" ? (
+        <div className="jail-corner" aria-hidden="true">
+          <b>Jail</b><span>Just Visiting</span>
+        </div>
+      ) : space.type === "go" ? (
         <div className="go-content" aria-hidden="true">
           {theme === "f1" && (
             <span className="go-flag">
               <i /><i /><i /><i /><i /><i />
             </span>
           )}
-          <span className="go-mark">{theme === "f1" ? "START / FINISH" : theme === "places" ? "DEPARTURES" : "START"}</span>
+          {theme === "places" ? (
+            <svg className="go-journey" viewBox="0 0 100 100" fill="none">
+              <circle cx="73" cy="50" r="22" fill="#ffb785" opacity=".88"/>
+              <path d="M0 61 23 39 37 54 47 45 68 63 88 44 100 56V100H0Z" fill="#297479"/>
+              <path d="M0 68 22 54 38 64 67 49 84 61 100 52V100H0Z" fill="#144a54"/>
+              <path d="M0 79 13 75 18 76 27 73 32 74 49 70 55 71 72 68 80 69 100 63V100H0Z" fill="#f8f6ea"/>
+              <path d="M0 82 13 78 18 79 27 76 32 77 49 73 55 74 72 71 80 72 100 66V100H0Z" fill="#0b303c"/>
+              <g className="go-mark">
+                <path d="M-2 22Q20 5 33 18C51 36 60 7 43 11S52 34 73 17" stroke="currentColor" strokeDasharray="3 3" strokeWidth="1.6"/>
+                <path d="M68 13 93 5 82 24 78 16 89 8 75 15Z" fill="currentColor"/>
+              </g>
+            </svg>
+          ) : (
+            <span className="go-mark">{theme === "f1" ? "START / FINISH" : "OPENING BELL"}</span>
+          )}
+          {theme === "companies" && (
+            <svg className="go-market" viewBox="0 0 100 100" fill="none">
+              <path d="M0 70 19 56 40 64 65 39 77 46 100 22V100H0Z" fill="currentColor" opacity=".1"/>
+              <path d="M0 70 19 56 40 64 65 39 77 46 96 27M84 27H96V39" stroke="currentColor" strokeWidth="3"/>
+            </svg>
+          )}
           <b>GO</b>
           <span className="go-payout">→ {money(GO_SALARY)}</span>
         </div>
@@ -1788,39 +1821,37 @@ const BoardTile = memo(function BoardTile({
         <div className="tile-content">
           {logo && <CompanyLogo name={space.name} />}
           {circuit && <CircuitOutline name={space.name} />}
-          {symbol && <BoardSymbol kind={symbol} />}
-          {special && <SpecialSpaceMark kind={special} />}
+          {symbol && (theme === "places" ? <AtlasArt kind={symbol} name={space.name} /> : theme === "f1" ? <PaddockIcon name={space.name} /> : <BoardSymbol kind={symbol} />)}
+          {special && <SpecialSpaceMark theme={theme} kind={special} />}
           {!property && !special && <span className="special-icon" aria-hidden="true">{mark}</span>}
-          {!logo && (
+          {landmark && <AtlasLettering name={space.name} />}
+          {!logo && !landmark && (
             <b className={property ? "tile-name" : "special-name"}>
-              {shortLabel ? (
-                <>
-                  <span className="f1-label-full">{tileLabel}</span>
-                  <span className="f1-label-short">{shortLabel}</span>
-                </>
+              {special === "chest" ? (
+                <><span className="chest-prefix">Community </span>Chest</>
               ) : tileLabel}
             </b>
           )}
-          {property && (
-            <div className="tile-meta">
-              {!logo && !circuit && !landmark && !symbol && <span className="tile-mark" aria-hidden="true">{mark}</span>}
-              {value && (
-                <small className="tile-value" data-value-kind={ownerName ? "rent" : "price"} aria-hidden="true">
-                  <span className="tile-value-full">{value}</span>
-                  <span className="tile-value-compact">{compactValue}</span>
-                </small>
-              )}
-              {mortgaged && (
-                <span className="tile-mortgage" aria-hidden="true" title="Mortgaged">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
-                    <rect x="3" y="7" width="10" height="7" rx="1.5" />
-                    <path d="M5 7V5a3 3 0 0 1 6 0v2M8 9.5v2" />
-                  </svg>
-                </span>
-              )}
-            </div>
-          )}
           {tax !== null && <small className="special-space-cost">{money(tax)}</small>}
+        </div>
+      )}
+      {property && (
+        <div className="tile-meta">
+          {!logo && !circuit && !landmark && !symbol && <span className="tile-mark" aria-hidden="true">{mark}</span>}
+          {value && (
+            <small className="tile-value" data-long={value.length > 6 || undefined} data-value-kind={ownerName ? "rent" : "price"} aria-hidden="true">
+              <span className="tile-value-full">{value}</span>
+              <span className="tile-value-compact">{compactValue}</span>
+            </small>
+          )}
+          {mortgaged && (
+            <span className="tile-mortgage" aria-hidden="true" title="Mortgaged">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <rect x="3" y="7" width="10" height="7" rx="1.5" />
+                <path d="M5 7V5a3 3 0 0 1 6 0v2M8 9.5v2" />
+              </svg>
+            </span>
+          )}
         </div>
       )}
       {ownerColor && (

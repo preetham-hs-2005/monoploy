@@ -10,7 +10,10 @@ import { CompanyLogo } from "./CompanyLogo";
 import { COMPANY_LOGOS } from "./companyLogos";
 import { rentLabel } from "./propertyRent";
 import { SpecialSpaceMark } from "./SpecialSpaceMark";
-import { specialSpaceKind } from "./boardSymbols";
+import { AtlasLettering } from "./AtlasLettering";
+import { STREET_PHOTOS } from "./streetPhotos";
+import { AtlasArt } from "./AtlasArt";
+import { propertySymbolFor, specialSpaceKind } from "./boardSymbols";
 import { LANDMARKS, landmarkPhotoUrl } from "./landmarks";
 import { useDeadlineClock } from "./useDeadlineClock";
 export function Modal({
@@ -487,7 +490,10 @@ export function DeedCard({
   const space = room.board![index];
   const boardTheme = room.theme ?? "companies";
   const special = specialSpaceKind(space);
+  const atlasSymbol = boardTheme === "places" && propertySymbolFor(space, boardTheme);
   const landmark = room.theme === "places" && space.type === "company" ? LANDMARKS[space.name] : undefined;
+  const street = landmark && STREET_PHOTOS[landmark.asset];
+  const credit = dark && landmark?.night ? landmark.night : landmark;
   const owner = room.players.find((p) => p.id === room.owned?.[String(index)]);
   const level = room.buildings?.[String(index)] || 0;
   const setBuiltThisTurn = room.builtGroupsThisTurn?.includes(space.group ?? "");
@@ -497,6 +503,7 @@ export function DeedCard({
   const color = GROUP_COLORS[space.group || ""] || space.color || "#818ba8";
   const label = space.group?.replace("-", " ") || (space.type === "railroad" ? "Transit" : "Utility");
   const price = space.price ?? 0;
+  const sale = room.deedSales?.[String(index)];
   const state = mortgaged ? "Mortgaged" : level === 5 ? "Hotel" : level ? `${level} ${level === 1 ? "house" : "houses"}` : "Unimproved";
   const description: Record<string, string> = {
     go: `Collect ${cashLabel(GO_SALARY)} from the Bank when you pass or land here.`,
@@ -528,7 +535,7 @@ export function DeedCard({
       {!price ? (
         special ? (
           <div className="space-preview" data-board={boardTheme} data-space-kind={special}>
-            <SpecialSpaceMark kind={special} />
+            <SpecialSpaceMark theme={boardTheme} kind={special} />
             <p>{description[space.type]}</p>
           </div>
         ) : <p className="space-description">{description[space.type]}</p>
@@ -542,26 +549,39 @@ export function DeedCard({
             </div>
           </div>
           <div className="deed-body">
+            {atlasSymbol && <AtlasArt kind={atlasSymbol} name={space.name} />}
             {boardTheme === "companies" && COMPANY_LOGOS[space.name] && (
               <div className="deed-brand property-brand-mark"><CompanyLogo name={space.name} /></div>
             )}
             {room.theme === "f1" && space.type === "company" && <CircuitOutline name={space.name} detail />}
-            {landmark && (
+            {landmark && credit && (
               <figure className="deed-landmark">
                 <div className="deed-landmark-photo">
-                  <img src={landmarkPhotoUrl(landmark, dark)} data-night={dark || undefined}
+                  <img src={landmarkPhotoUrl(landmark, dark)} data-night={dark ? landmark.nightFilter ?? true : undefined}
                     alt={landmark.landmark} style={{ objectPosition: landmark.focus }} />
+                  {street && (
+                    <div className="street-fragment" aria-hidden="true">
+                      <img src={`${import.meta.env.BASE_URL}landmarks/streets/${street.file}`} alt=""
+                        data-rickshaw={space.name === "Bangalore" || undefined} />
+                    </div>
+                  )}
+                  <AtlasLettering name={space.name} />
                 </div>
                 <figcaption>
                   <strong>{landmark.landmark}</strong>
                   <div>
-                    Photo by <a href={landmark.source} target="_blank" rel="noreferrer">{landmark.author}</a>
+                    Photo by <a href={credit.source} target="_blank" rel="noreferrer">{credit.author}</a>
                     {" · "}
-                    {landmark.licenseUrl
-                      ? <a href={landmark.licenseUrl} target="_blank" rel="noreferrer">{landmark.license}</a>
-                      : landmark.license}
-                    {dark && " · Night lighting generated from the source photo"}
+                    {credit.licenseUrl
+                      ? <a href={credit.licenseUrl} target="_blank" rel="noreferrer">{credit.license}</a>
+                      : credit.license}
+                    {dark && (landmark.night ? " · Night photo, colour adjusted" : " · Night lighting generated from the source photo")}
                   </div>
+                  {street?.credit && (
+                    <div>Inset by <a href={street.credit.source} target="_blank" rel="noreferrer">{street.credit.author}</a>
+                      {" · "}<a href={street.credit.licenseUrl} target="_blank" rel="noreferrer">{street.credit.license}</a> · Cropped
+                    </div>
+                  )}
                 </figcaption>
               </figure>
             )}
@@ -569,6 +589,15 @@ export function DeedCard({
               <div><span>Owner</span><strong>{owner ? `${owner.name}` : "Bank · Unowned"}</strong></div>
               {owner && <span className="deed-state">{owner.jailed && !mortgaged ? `${state} · Owner in Jail` : state}</span>}
             </div>
+            {owner && (
+              <dl className="deed-costs deed-prices">
+                <div><dt>List price</dt><dd>{cashLabel(price)}</dd></div>
+                <div>
+                  <dt>{sale && sale.buyerId !== owner.id ? "Last bank sale" : "Bought for"}</dt>
+                  <dd>{sale ? cashLabel(sale.amount) : "Unknown"}</dd>
+                </div>
+              </dl>
+            )}
             <h3>Rent schedule</h3>
             <dl className="rent-schedule">
               {rentRows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}

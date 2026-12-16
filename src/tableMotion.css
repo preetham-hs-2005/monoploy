@@ -166,7 +166,7 @@
 }
 @keyframes token-step {
   0%, 100% { transform: scale(1.05,.94); }
-  42% { transform: scale(.94,1.12) translateY(-13%); }
+  42% { transform: scale(.96,1.05); }
   76% { transform: scale(1.10,.95); }
 }
 @keyframes token-trail {

@@ -1,6 +1,11 @@
-.tile[data-landmark] {
-  --landmark-caption: color-mix(in srgb, var(--tile-base) 94%, var(--tile-color));
+@import "@fontsource/yellowtail/latin-400.css";
+@font-face {
+  font-family: "Atlas Inter";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
 }
+
 .tile-landmark,
 .deed-landmark-photo {
   isolation: isolate;
@@ -25,29 +30,78 @@
 :is(.tile-landmark, .deed-landmark-photo) img[data-night] {
   filter: url("#landmark-night-sky");
 }
+:is(.tile-landmark, .deed-landmark-photo) img[data-night="moonlight"] {
+  filter: url("#atlas-moonlight");
+}
+:is(.tile-landmark, .deed-landmark-photo) img[data-night="floodlit"] {
+  filter: url("#atlas-floodlit");
+}
 .tile-landmark::after {
   content: "";
   position: absolute;
   inset: 0;
+  background: linear-gradient(transparent 29%, #08171955 54%, #031312db 95%);
+}
+.tile[data-landmark] :is(.tile-band, .ownership-strip) { z-index: 1; }
+.tile[data-landmark] .tile-content { justify-content: flex-end; }
+.atlas-lettering {
+  display: block;
+  width: 100%;
+  max-height: 58%;
+  flex: none;
+  overflow: visible;
+  fill: #fff;
+  font-family: "Yellowtail", cursive;
+  font-weight: 400;
+  filter: drop-shadow(0 1px 2px #000c);
   pointer-events: none;
 }
-.tile-landmark::after {
-  background: linear-gradient(to bottom, transparent 25%,
-    color-mix(in srgb, var(--landmark-caption) 60%, transparent) 60%, var(--landmark-caption) 91%);
+.tile[data-landmark] .atlas-lettering { margin-bottom: .42cqw; }
+.deed-landmark-photo .atlas-lettering {
+  z-index: 3;
+  position: absolute;
+  top: 49%;
+  left: 50%;
+  width: 76%;
+  transform: translate(-50%, -50%);
 }
-.tile[data-landmark] :is(.tile-band, .ownership-strip) {
+.deed-landmark-photo > img:first-child { height: 80%; }
+.deed-landmark-photo::before {
   z-index: 1;
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 13%, #081915bb 62%, #162722);
 }
-.tile[data-landmark] .tile-content {
-  justify-content: flex-end;
-  gap: 1px;
+.street-fragment {
+  z-index: 2;
+  position: absolute;
+  inset: 0;
+  --rip: polygon(0 71%, 5% 72%, 12% 68%, 16% 69%, 23% 66%, 26% 67%, 29% 65%, 32% 66%, 37% 62%, 41% 63%, 45% 61%, 47% 62%, 52% 60%, 58% 61%, 62% 58%, 67% 59%, 73% 56%, 76% 57%, 81% 54%, 86% 55%, 91% 52%, 94% 53%, 100% 50%, 100% 100%, 0 100%);
+  clip-path: var(--rip);
+  background: #fffdf4;
 }
-.tile[data-landmark] .tile-name {
-  font-weight: 800;
+.deed-landmark-photo .street-fragment img {
+  position: absolute;
+  top: 1.6%;
+  padding-top: 0;
+  clip-path: var(--rip);
+  object-position: center 73%;
 }
-.tile[data-landmark] .tile-meta {
-  flex-shrink: 0;
-  line-height: 1;
+.deed-landmark-photo .street-fragment img[data-rickshaw] {
+  object-position: center 96%;
+}
+html[data-theme="dark"] .street-fragment img { filter: brightness(.76) saturate(.85); }
+.deed-landmark-photo::after {
+  z-index: 4;
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 30%;
+  aspect-ratio: 1.1;
+  background: linear-gradient(45deg,#fff 36%,#cececa 49%, #fffcf3 51%,#0000 52%);
+  filter: drop-shadow(2px -2px 3px #0005);
 }
 .deed-landmark {
   margin: 0;
@@ -73,10 +127,4 @@
 .deed-landmark a {
   color: inherit;
   text-underline-offset: 2px;
-}
-@container (max-width: 420px) {
-  .tile[data-landmark] .tile-name {
-    font-size: clamp(6px, 1.62cqw, 8px);
-    overflow-wrap: anywhere;
-  }
 }

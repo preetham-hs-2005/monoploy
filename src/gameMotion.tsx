@@ -13,14 +13,6 @@ import {
 import type { GameEvent } from "./motion";
 export type { GameEvent } from "./motion";
 const trackUnits = 9 + END_TRACK * 2;
-const tokenOffsets = [
-  [0, 0],
-  [.11, .06],
-  [-.11, .06],
-  [-.11, -.06],
-  [.11, -.06],
-];
-
 function trackCoordinates(track: number, fraction = .5) {
   const corner = track === 1 || track === 11;
   const before = track === 1 ? 0 : END_TRACK + track - 2;
@@ -34,7 +26,7 @@ function trackPosition({ share, gaps }: ReturnType<typeof trackCoordinates>) {
 
 function tokenLane(track: number) {
   // Run along the inside edge so the moving dot and trail stay clear of tile labels.
-  const inside = 1.12;
+  const inside = .85;
   if (track === 1) return inside;
   if (track === 11) return 1 - inside;
   return .5;
@@ -55,16 +47,16 @@ export function TileMoment({ space, color, purchase }: { space: number; color: s
   );
 }
 
-function pawnCoordinates(position: number, index: number) {
+function pawnCoordinates(position: number, offset = 0, jailed = false) {
+  if (position === 10) {
+    return { x: trackCoordinates(11, .5 + offset), y: trackCoordinates(1, jailed ? .34 : .69) };
+  }
   const { row, col } = gridPosition(position);
-  const [along, across] = tokenOffsets[index % tokenOffsets.length];
-  const sideEdge = col === 1 || col === 11;
-  const corner = sideEdge && (row === 1 || row === 11);
-  const laneOffset = corner ? across * .35 : 0;
-  const edgeOffset = corner ? along * .35 : along;
+  const horizontal = row === 1 || row === 11;
+  const corner = horizontal && (col === 1 || col === 11);
   return {
-    x: trackCoordinates(col, tokenLane(col) + (sideEdge ? laneOffset : edgeOffset)),
-    y: trackCoordinates(row, tokenLane(row) + (sideEdge ? edgeOffset : laneOffset)),
+    x: trackCoordinates(col, corner ? .5 + offset : tokenLane(col) + (horizontal ? offset : 0)),
+    y: trackCoordinates(row, tokenLane(row) + (horizontal ? 0 : offset)),
   };
 }
 
@@ -72,6 +64,7 @@ export function Pawn({
   player,
   index,
   current,
+  occupants,
   event,
   playbackDelay = 0,
 }: {
@@ -80,13 +73,18 @@ export function Pawn({
     name: string;
     position: number;
     bankrupt?: boolean;
+    jailed?: boolean;
     color?: string;
   };
   index: number;
   current: boolean;
+  occupants: string[];
   event?: GameEvent | null;
   playbackDelay?: number;
 }) {
+  const count = occupants.length;
+  const slot = occupants.indexOf(player.id);
+  const offset = count > 1 ? (slot - (count - 1) / 2) * Math.min(.32, .78 / (count - 1)) : 0;
   const elementRef = useRef<HTMLDivElement>(null);
   const trailRef = useRef<HTMLSpanElement>(null);
   const [travel, setTravel] = useState<"idle" | "waiting" | "moving">("idle");
@@ -119,8 +117,8 @@ export function Pawn({
     }
 
     const positions = [origin, ...path];
-    const points = positions.map((position) => pawnCoordinates(position, index));
-    const target = pawnCoordinates(player.position, index);
+    const points = positions.map((position, step) => step === path.length ? pawnCoordinates(position, offset, player.jailed) : pawnCoordinates(position));
+    const target = pawnCoordinates(player.position, offset, player.jailed);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let motion: Animation | undefined;
     let trail: Animation | undefined;
@@ -175,14 +173,15 @@ export function Pawn({
       clearTimeout(start);
       clearTimeout(end);
     };
-  }, [eventId, kind, origin, pathText, startedAt, lead, stepMs, playbackDelay, player.position, player.bankrupt, index]);
+  }, [eventId, kind, origin, pathText, startedAt, lead, stepMs, playbackDelay, player.position, player.bankrupt, player.jailed, offset]);
 
   if (player.bankrupt) return null;
-  const { x, y } = pawnCoordinates(player.position, index);
+  const { x, y } = pawnCoordinates(player.position, offset, player.jailed);
   const color = displayPlayerColor(player.color, index);
   return (
     <div
       ref={elementRef}
+      data-occupants={count}
       className={`board-pawn ${current ? "current-pawn" : ""} ${travel === "moving" ? "moving-pawn" : ""}`}
       style={
         {

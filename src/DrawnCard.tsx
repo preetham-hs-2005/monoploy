@@ -93,7 +93,7 @@ export function DrawnCard({ card, theme, playerName, canContinue, connected, onC
           }
         }}>
         <div className="deck-heading">
-          <SpecialSpaceMark kind={card.deck} />
+          <SpecialSpaceMark theme={theme} kind={card.deck} />
           <h2 id="draw-card-title">{title}</h2>
         </div>
         <p id="draw-card-description">{card.description}</p>

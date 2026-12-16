@@ -299,9 +299,10 @@
 .property-tile {
   --group-band: 0px;
   --owner-band: 0px;
-  --token-clearance: clamp(4px, 1.25cqw, 11px);
-  background: color-mix(in srgb, var(--tile-color) 15%, #fffdf5);
+  --token-clearance: 0px;
+  background: var(--tile-base);
 }
+.property-tile[data-occupied] { --token-clearance: 3.2cqw; }
 .property-tile:has(.tile-band) {
   --group-band: clamp(3px, .85cqw, 9px);
 }
@@ -313,22 +314,22 @@
 }
 .property-tile[data-edge="top"] {
   --tile-top: var(--group-band);
-  --tile-bottom: var(--owner-band);
+  --tile-bottom: 0px;
   --lane-bottom: var(--token-clearance);
 }
 .property-tile[data-edge="right"] {
   --tile-right: var(--group-band);
-  --tile-left: var(--owner-band);
+  --tile-left: 0px;
   --lane-left: var(--token-clearance);
 }
 .property-tile[data-edge="bottom"] {
   --tile-bottom: var(--group-band);
-  --tile-top: var(--owner-band);
+  --tile-top: 0px;
   --lane-top: var(--token-clearance);
 }
 .property-tile[data-edge="left"] {
   --tile-left: var(--group-band);
-  --tile-right: var(--owner-band);
+  --tile-right: 0px;
   --lane-right: var(--token-clearance);
 }
 .tile-content {
@@ -396,35 +397,6 @@
 .property-tile .tile-name {
   flex-shrink: 0;
   width: 100%;
-}
-.tile-meta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(1px, .38cqw, 4px);
-  max-width: 100%;
-  white-space: nowrap;
-}
-.tile .tile-content .tile-value {
-  display: block;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 1px clamp(1px, .48cqw, 5px);
-  background: var(--surface);
-  color: var(--ink);
-  font: 750 clamp(7px, 2.25cqw, 15px)/1 "Space Grotesk", sans-serif;
-  font-variant-numeric: tabular-nums;
-}
-.tile .tile-content .tile-value[data-value-kind="rent"] {
-  background: color-mix(in srgb, var(--property-owner-color) 15%, var(--surface));
-  border-color: color-mix(in srgb, var(--property-owner-color) 43%, var(--line));
-}
-.tile-value-compact {
-  display: none;
-}
-@container (max-width: 500px) {
-  .tile-value-full { display: none; }
-  .tile-value-compact { display: inline; }
 }
 .tile-mark {
   font: 700 clamp(8px, 1.5cqw, 16px)/1 "Space Grotesk", sans-serif;
@@ -1279,17 +1251,6 @@ html[data-theme="dark"] .debt-panel {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.f1-label-short {
-  display: none;
-}
-@container (max-width: 550px) {
-  .board[data-board="f1"] .f1-label-full {
-    display: none;
-  }
-  .board[data-board="f1"] .f1-label-short {
-    display: inline;
-  }
-}
 @container (max-width: 350px) {
   .property-tile:is([data-edge="top"], [data-edge="bottom"]) .tile-mark {
     display: none;
@@ -1299,9 +1260,6 @@ html[data-theme="dark"] .debt-panel {
 /* Tile artwork occupies its own space above the name and price. */
 .tile[data-circuit] .tile-content {
   gap: clamp(1px, .35cqw, 3px);
-}
-.tile[data-company-logo] .tile-content {
-  gap: clamp(2px, .85cqw, 8px);
 }
 .company-logo {
   display: block;
@@ -1339,8 +1297,10 @@ html[data-theme="dark"] .company-logo {
   min-height: 0;
 }
 .tile[data-company-logo] .company-logo {
-  width: min(92%, clamp(18px, 7.5cqw, 67px));
-  height: clamp(11px, 4.5cqw, 37px);
+  width: 88%;
+  height: 100%;
+  min-height: 0;
+  max-height: 4.9cqw;
 }
 .deed-brand {
   width: 98px;
@@ -1348,29 +1308,10 @@ html[data-theme="dark"] .company-logo {
   margin: 0 auto 12px;
   padding: 8px;
 }
-.tile:is([data-company-logo], [data-circuit]) .tile-meta {
-  line-height: 1;
-  flex-shrink: 0;
-}
 .tile[data-circuit]:is([data-edge="left"], [data-edge="right"]) .tile-content {
   gap: clamp(0px, .6cqw - 1.5px, 2px);
 }
 @container (max-width: 420px) {
-  .tile[data-circuit] .tile-name {
-    font-size: clamp(6px, 1.65cqw, 8px);
-    overflow-wrap: anywhere;
-  }
-  .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .tile-content {
-    flex-direction: row;
-    gap: 2px;
-  }
-  .tile[data-company-logo]:is([data-edge="left"], [data-edge="right"]) .company-logo {
-    width: min(42%, 22px);
-    min-width: 0;
-  }
-  .tile[data-company-logo].mortgaged-tile .tile-content {
-    gap: 1px;
-  }
   .tile-mortgage {
     padding: 0;
   }
@@ -1379,28 +1320,6 @@ html[data-theme="dark"] .company-logo {
     height: 7px;
   }
 }
-@container (max-width: 350px) {
-  .tile[data-circuit]:is([data-edge="left"], [data-edge="right"]) .tile-content {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "logo price"
-      "name name";
-    align-content: center;
-    justify-items: center;
-    column-gap: 2px;
-  }
-  .tile[data-circuit]:is([data-edge="left"], [data-edge="right"]) .circuit-outline {
-    grid-area: logo;
-  }
-  .tile[data-circuit]:is([data-edge="left"], [data-edge="right"]) .tile-name {
-    grid-area: name;
-  }
-  .tile[data-circuit]:is([data-edge="left"], [data-edge="right"]) .tile-meta {
-    grid-area: price;
-  }
-}
-
 .circuit-outline {
   display: block;
   color: var(--ink);
@@ -1410,15 +1329,12 @@ html[data-theme="dark"] .company-logo {
   stroke-linejoin: round;
   stroke-width: clamp(1px, .23cqw, 1.9px);
 }
+/* Let the track take all space left above the single-line caption. */
 .tile .circuit-outline {
-  width: min(91%, clamp(22px, 7.1cqw, 63px));
-  height: clamp(11px, 3.8cqw, 32px);
-  min-height: 7px;
-  flex: 0 1 auto;
-}
-.tile:is([data-edge="left"], [data-edge="right"]) .circuit-outline {
-  height: clamp(8px, 2.9cqw, 25px);
-  min-height: 6px;
+  width: 94%;
+  min-height: 0;
+  flex: 1 1 0;
+  stroke-width: clamp(.85px, .265cqw, 3px);
 }
 .deed-circuit-outline {
   width: 100%;
@@ -1427,4 +1343,39 @@ html[data-theme="dark"] .company-logo {
   border-radius: 7px;
   background: var(--surface-alt);
   stroke-width: 2.5px;
+}
+
+
+@container (max-width: 550px) {
+  .board[data-board] .property-tile:is([data-edge="top"], [data-edge="bottom"]):not([data-company-logo]) .tile-content {
+    gap: .1cqw;
+    padding-inline: 0;
+  }
+  .board[data-board] .property-tile:is([data-edge="top"], [data-edge="bottom"]) .tile-name {
+    font-size: 1.68cqw;
+    line-height: 1;
+    overflow-wrap: anywhere;
+  }
+  .board[data-board] .property-tile:is([data-edge="top"], [data-edge="bottom"]) .board-symbol {
+    --symbol-size: 2.2cqw;
+    min-height: 0;
+  }
+}
+
+.board[data-board="f1"] .property-tile[data-circuit] .tile-content {
+  gap: .35cqw;
+  padding-block-start: calc(.45cqw + var(--tile-top, 0px) + var(--lane-top, 0px));
+  padding-block-end: calc(.48cqw + var(--tile-bottom, 0px) + var(--lane-bottom, 0px));
+}
+.board[data-board="f1"] .property-tile[data-circuit][data-edge] .tile-name {
+  font: 650 var(--track-label, 1.43cqw)/1.08 "Atlas Inter", sans-serif;
+  letter-spacing: -.035em;
+  white-space: nowrap;
+}
+.tile:is([data-circuit="Mexico City"], [data-circuit="Las Vegas"], [data-circuit="Yas Marina"], [data-circuit="Zandvoort"], [data-circuit="Barcelona"]) {
+  --track-label: 1.24cqw;
+}
+.tile[data-circuit="Hungaroring"],
+.tile[data-circuit][data-occupied]:is([data-edge="left"],[data-edge="right"]) {
+  --track-label: 1.13cqw;
 }

@@ -906,9 +906,6 @@ html[data-theme="dark"] .tile:not(.go-tile) {
   background: #202d3b;
   color: var(--ink);
 }
-html[data-theme="dark"] .property-tile {
-  background: color-mix(in srgb, var(--tile-color) 23%, #1b2532);
-}
 html[data-theme="dark"] .tile-name,
 html[data-theme="dark"] .tile-mark,
 html[data-theme="dark"] .special-name,
@@ -1141,6 +1138,14 @@ html[data-theme="dark"] .error-banner {
   padding: 6px;
   border-radius: 5px;
   background: color-mix(in srgb, var(--deed-group) 13%, var(--surface));
+}
+.deed-prices > div {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  padding: 8px;
+}
+.deed-prices dd {
+  font-size: 15px;
 }
 .deed-actions button {
   min-height: 40px;

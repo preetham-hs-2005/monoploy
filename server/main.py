@@ -351,11 +351,13 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
     result = {key: value for key, value in room.items() if not key.startswith("_")}
     if time.time() < room.get("_revealAt", 0):
         before = room["_beforeRoll"]
-        for key in ("log", "logTradeIds", "logPlayerIds", "lastAction", "owned", "buildings", "mortgaged"):
+        for key in ("log", "logTradeIds", "logPlayerIds", "lastAction", "owned", "deedSales", "buildings", "mortgaged"):
             result[key] = before.get(key)
         result["phase"] = "moving"
         result["lastActionPlayerId"] = room["lastEvent"]["playerId"]
-        result["lastAction"] = f"{player_by_id(room, result['lastActionPlayerId'])['name']} is moving…"
+        # A revealed card already tells everyone where the token is headed.
+        if room["lastEvent"]["kind"] != "card_move":
+            result["lastAction"] = f"{player_by_id(room, result['lastActionPlayerId'])['name']} is moving…"
         result["pendingSpace"] = None
         result["pendingCard"] = None
         result["debt"] = None
@@ -548,7 +550,11 @@ def draw_board_card(room, player, position, deck, dice_total):
     room["_cardEffect"] = {"value": value, "diceTotal": dice_total}
     room["phase"] = "card"
     room["turnDeadline"] = None
-    add_log(room, f"{player['name']} drew a {room['board'][position]['name']} card.", player_ids=(player["id"],))
+    instruction = message
+    if isinstance(value, str) and value.startswith("back:"):
+        destination = (position - int(value.split(":")[1])) % len(room["board"])
+        instruction = f"{message.rstrip('.')} to {room['board'][destination]['name']}."
+    add_log(room, f"{player['name']} drew {room['board'][position]['name']} — {instruction}", player_ids=(player["id"],))
 
 def resolve_board_card(room, now):
     before = snapshot_room(room)
@@ -559,7 +565,6 @@ def resolve_board_card(room, now):
     old_position = player["position"]
     path = []
     room["phase"] = "end"
-    add_log(room, f"{player['name']} drew: {card['description']}", player_ids=(player["id"],))
 
     if value == "go" or (isinstance(value, str) and value.startswith("advance:")):
         destination = 0 if value == "go" else int(value.split(":")[1])
@@ -638,6 +643,7 @@ def record_property_sale(room: dict[str, Any], buyer: dict[str, Any], position: 
     buyer_id = buyer["id"]
     buyer["cash"] -= amount
     room["owned"][str(position)] = buyer_id
+    room.setdefault("deedSales", {})[str(position)] = {"buyerId": buyer_id, "amount": amount}
     buyer.setdefault("properties", []).append(position)
     accounts.increment(room.get("_seatAccounts", {}).get(buyer_id), propertiesBought=1)
     room["lastEvent"] = {
@@ -714,6 +720,7 @@ def return_deeds_to_bank(room: dict[str, Any], player_id: str) -> list[int]:
     returned = sorted(int(space) for space, owner in room["owned"].items() if owner == player_id)
     for position in returned:
         room["owned"].pop(str(position))
+        room.get("deedSales", {}).pop(str(position), None)
         room["buildings"].pop(str(position), None)
     room["mortgaged"] = [position for position in room["mortgaged"] if position not in returned]
     return returned
@@ -1291,7 +1298,7 @@ async def create_room(data: CreateRoom, request: Request):
         player = {"id": data.playerId, "name": name, "token": TOKENS[0], "color": PAWN_COLORS[0], "cash": DEFAULT_STARTING_CASH,
                   "position": 0, "properties": [], "connected": False, "jailed": False, "bankrupt": False, "account": bool(uid)}
         room = {"code": code, "status": "lobby", "hostId": data.playerId, "players": [player], "turn": 0, "phase": "lobby",
-                "currentPlayerId": None, "dice": None, "lastAction": "", "auction": None, "owned": {}, "buildings": {},
+                "currentPlayerId": None, "dice": None, "lastAction": "", "auction": None, "owned": {}, "deedSales": {}, "buildings": {},
                 "mortgaged": [], "pendingTrade": None, "deals": [], "debt": None, "log": [f"{name} created the table."], "logPlayerIds": [{"ids": [data.playerId]}],
                 "board": make_board(BOARD, data.theme), "theme": data.theme, "extraRoll": False, "doublesCount": 0,
                 "settings": {"startingCash": DEFAULT_STARTING_CASH, "turnSeconds": 120}, "turnDeadline": None,
