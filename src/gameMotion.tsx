@@ -32,8 +32,9 @@ function trackPosition({ share, gaps }: ReturnType<typeof trackCoordinates>) {
   return `calc(${share * 100}% + ${gaps} * var(--board-gap))`;
 }
 
-function tokenLane(track: number, corner: boolean) {
-  const inside = corner ? .62 : .70;
+function tokenLane(track: number) {
+  // Run along the inside edge so the moving dot and trail stay clear of tile labels.
+  const inside = 1.12;
   if (track === 1) return inside;
   if (track === 11) return 1 - inside;
   return .5;
@@ -59,9 +60,11 @@ function pawnCoordinates(position: number, index: number) {
   const [along, across] = tokenOffsets[index % tokenOffsets.length];
   const sideEdge = col === 1 || col === 11;
   const corner = sideEdge && (row === 1 || row === 11);
+  const laneOffset = corner ? across * .35 : 0;
+  const edgeOffset = corner ? along * .35 : along;
   return {
-    x: trackCoordinates(col, tokenLane(col, corner) + (sideEdge ? across : along)),
-    y: trackCoordinates(row, tokenLane(row, corner) + (sideEdge ? along : across)),
+    x: trackCoordinates(col, tokenLane(col) + (sideEdge ? laneOffset : edgeOffset)),
+    y: trackCoordinates(row, tokenLane(row) + (sideEdge ? edgeOffset : laneOffset)),
   };
 }
 

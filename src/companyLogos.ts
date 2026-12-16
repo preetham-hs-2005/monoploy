@@ -25,6 +25,6 @@ export const COMPANY_LOGOS: Record<string, readonly [slug: string, color?: strin
   FedEx: ["fedex", "#4d148c"],
   UPS: ["ups", "#714521"],
   "Cathay Cargo": ["cathay-cargo", "#006b6e"],
-  "AT&T": ["att"],
+  "AT&T": ["att", "#00a8e0"],
   Vodafone: ["vodafone", "#e60000"],
 };

@@ -79,7 +79,4 @@
     font-size: clamp(6px, 1.62cqw, 8px);
     overflow-wrap: anywhere;
   }
-  .tile[data-landmark] .tile-content small {
-    font-size: 6px;
-  }
 }

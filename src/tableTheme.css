@@ -236,7 +236,7 @@ html[data-theme] .tile.active-tile:not(.go-tile) { box-shadow: inset 0 0 0 2px v
   width: var(--light-reach);
 }
 .board-pawn {
-  --dot-size: clamp(14px, 2.7cqw, 25px);
+  --dot-size: clamp(11px, 2.7cqw, 25px);
   width: var(--dot-size);
   height: var(--dot-size);
   filter: none;

@@ -73,14 +73,14 @@ html[data-theme] .board[data-board] {
   --symbol-size: clamp(8px, 2.4cqw, 21px);
   min-height: 6px;
 }
-@container (max-width: 350px) {
+@container (max-width: 420px) {
   .tile.property-tile[data-space-kind]:is([data-edge="left"], [data-edge="right"]) {
     .tile-content {
       display: grid;
-      grid-template-columns: repeat(3, auto);
+      grid-template-columns: repeat(2, auto);
       grid-template-areas:
-        "icon price status"
-        "name name name";
+        "icon price"
+        "name name";
       justify-content: center;
       align-content: center;
       justify-items: center;
@@ -88,7 +88,6 @@ html[data-theme] .board[data-board] {
     }
     .board-symbol { grid-area: icon; }
     .tile-meta { grid-area: price; }
-    .tile-mortgage { grid-area: status; }
     .tile-name { grid-area: name; }
   }
 }

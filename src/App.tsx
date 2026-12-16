@@ -1722,6 +1722,12 @@ const BoardTile = memo(function BoardTile({
   const symbol = property ? propertySymbolFor(space, theme) : undefined;
   const tax = space.type === "tax" ? space.amount ?? (space.name === "Luxury Tax" ? 1000 : 2000) : null;
   const mark = space.icon || "✦";
+  const valueLabel = ownerName ? "Rent" : "Price";
+  const amount = ownerName ? rent : space.price;
+  const value = ownerName ? rentLabel(space, rent, true) : amount == null ? "" : money(amount);
+  const compactValue = amount != null && amount >= 1000 && amount % 10 === 0 && !(ownerName && space.type === "utility")
+    ? `$${amount / 1000}k`
+    : value;
   const tileLabel = theme === "f1" ? F1_LABEL_BREAKS[space.name] || space.name : space.name;
   const shortLabel = theme === "f1" ? F1_SHORT_LABELS[space.name] : undefined;
   return (
@@ -1731,6 +1737,7 @@ const BoardTile = memo(function BoardTile({
       style={
         {
           "--tile-color": color,
+          "--property-owner-color": ownerColor,
           gridRow: row,
           gridColumn: col,
         } as React.CSSProperties
@@ -1743,7 +1750,7 @@ const BoardTile = memo(function BoardTile({
       data-circuit={circuit || undefined}
       data-landmark={landmark ? true : undefined}
       onClick={() => onSelect(index)}
-      title={[space.name, landmark?.landmark, ownerName].filter(Boolean).join(" · ")}
+      title={[space.name, landmark?.landmark, ownerName, property && value ? `${valueLabel} ${ownerName ? rentLabel(space, rent) : value}` : null].filter(Boolean).join(" · ")}
       aria-label={`${space.name}${space.type === "go" ? `, collect ${money(GO_SALARY)}` : ""}${ownerName ? `, owned by ${ownerName}, rent ${rentLabel(space, rent)}` : space.price ? `, ${money(space.price)}` : ""}${tax !== null ? `, pay ${money(tax)}` : ""}${buildings === 5 ? ", hotel" : buildings > 0 ? `, ${buildings} ${buildings === 1 ? "house" : "houses"}` : ""}${mortgaged ? ", mortgaged" : ""}`}
       aria-pressed={selected}
     >
@@ -1784,31 +1791,36 @@ const BoardTile = memo(function BoardTile({
           {symbol && <BoardSymbol kind={symbol} />}
           {special && <SpecialSpaceMark kind={special} />}
           {!property && !special && <span className="special-icon" aria-hidden="true">{mark}</span>}
-          <b className={property ? "tile-name" : "special-name"}>
-            {shortLabel ? (
-              <>
-                <span className="f1-label-full">{tileLabel}</span>
-                <span className="f1-label-short">{shortLabel}</span>
-              </>
-            ) : tileLabel}
-          </b>
+          {!logo && (
+            <b className={property ? "tile-name" : "special-name"}>
+              {shortLabel ? (
+                <>
+                  <span className="f1-label-full">{tileLabel}</span>
+                  <span className="f1-label-short">{shortLabel}</span>
+                </>
+              ) : tileLabel}
+            </b>
+          )}
           {property && (
             <div className="tile-meta">
               {!logo && !circuit && !landmark && !symbol && <span className="tile-mark" aria-hidden="true">{mark}</span>}
-              {space.price != null && (ownerName
-                ? <small className="tile-rent">{rentLabel(space, rent, true)}</small>
-                : <small>{money(space.price)}</small>)}
+              {value && (
+                <small className="tile-value" data-value-kind={ownerName ? "rent" : "price"} aria-hidden="true">
+                  <span className="tile-value-full">{value}</span>
+                  <span className="tile-value-compact">{compactValue}</span>
+                </small>
+              )}
+              {mortgaged && (
+                <span className="tile-mortgage" aria-hidden="true" title="Mortgaged">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <rect x="3" y="7" width="10" height="7" rx="1.5" />
+                    <path d="M5 7V5a3 3 0 0 1 6 0v2M8 9.5v2" />
+                  </svg>
+                </span>
+              )}
             </div>
           )}
           {tax !== null && <small className="special-space-cost">{money(tax)}</small>}
-          {mortgaged && (
-            <span className="tile-mortgage" aria-hidden="true" title="Mortgaged">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <rect x="3" y="7" width="10" height="7" rx="1.5" />
-                <path d="M5 7V5a3 3 0 0 1 6 0v2M8 9.5v2" />
-              </svg>
-            </span>
-          )}
         </div>
       )}
       {ownerColor && (
