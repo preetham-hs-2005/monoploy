@@ -211,6 +211,8 @@ lock = asyncio.Lock()
 async def lifespan(app):
     for room in rooms.values():
         if room["phase"] == "auction" and (auction := room.get("auction")):
+            if "id" not in auction:
+                auction["id"] = str(uuid.uuid4())
             if "deadline" not in auction:
                 room["currentPlayerId"] = room.pop("auctionOwner", None) or room["currentPlayerId"]
                 auction["bidders"] = [p["id"] for p in alive(room)]
@@ -360,7 +362,15 @@ def public_room(room: dict[str, Any], viewer_id=None) -> dict[str, Any]:
         result["pendingCard"] = None
         result["debt"] = None
         result["revealAt"] = room["_revealAt"]
-        result["players"] = [{**p, "cash": next((old["cash"] for old in before["players"] if old["id"] == p["id"]), p["cash"])} for p in room["players"]]
+        before_players = {p["id"]: p for p in before["players"]}
+        visible_players = []
+        for player in room["players"]:
+            previous = before_players.get(player["id"], player)
+            visible_players.append({
+                **player, "cash": previous["cash"],
+                "jailed": previous.get("jailed", False), "jailTurns": previous.get("jailTurns", 0),
+            })
+        result["players"] = visible_players
     result["board"] = [
         {**space, "rents": PROPERTY_INFO[index][2], "buildCost": PROPERTY_INFO[index][3]}
         if index in PROPERTY_INFO else space
@@ -421,7 +431,7 @@ def rent_for(room: dict[str, Any], position: int, dice_total: int) -> int:
     space = room['board'][position]
     owner = room["owned"].get(str(position))
     landlord = player_by_id(room, owner) if owner else None
-    if not landlord or landlord.get("jailed") or position in room.get("mortgaged", []):
+    if not landlord or landlord.get("bankrupt") or landlord.get("jailed") or position in room.get("mortgaged", []):
         return 0
     if position in PROPERTY_INFO:
         group, _, rents, _ = PROPERTY_INFO[position]
@@ -620,6 +630,7 @@ def refresh_auction_clock(auction: dict[str, Any], now: float) -> None:
 
 def start_auction(room: dict[str, Any], position: int) -> None:
     auction = {
+        "id": str(uuid.uuid4()),
         "space": position,
         "highBid": 0,
         "highBidder": None,
@@ -1087,6 +1098,10 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
         auction = room.get("auction")
         if room.get("phase") != "auction" or not auction:
             raise ValueError("There is no active auction.")
+        auction_id = auction.get("id")
+        # Tabs opened before the auction ID was added can still finish a match.
+        if packet.get("auctionId", auction_id) != auction_id:
+            raise ValueError("That auction has ended. Review the current deed before bidding or passing.")
         now = time.time()
         if now >= auction["deadline"]:
             raise ValueError("Bidding has closed.")
@@ -1172,9 +1187,9 @@ def apply_action(room: dict[str, Any], player_id: str, packet: dict[str, Any]) -
             p["cash"] += build_cost // 2
             if levels.get(str(position), 0) == 0: levels.pop(str(position), None)
             return
-        if any(int(levels.get(str(i), 0)) for i in group_positions):
-            raise ValueError("Sell every building in this color group before mortgaging it.")
         if action == "mortgage":
+            if any(int(levels.get(str(i), 0)) for i in group_positions):
+                raise ValueError("Sell every building in this color group before mortgaging it.")
             if position in mortgaged:
                 raise ValueError("This property is already mortgaged.")
             mortgaged.append(position); p["cash"] += price // 2

@@ -86,6 +86,40 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual(host['cash'], starting_cash - 75)
         self.assertEqual(game.public_room(self.room)['rentQuotes']['12'], 40)
 
+    def test_rent_stays_at_pre_roll_value_until_jail_is_revealed(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        host = self.room['players'][0]
+        host.update(position=26, connected=True, properties=[1])
+        self.room['owned']['1'] = 'host'
+        with patch.object(game.random, 'randint', side_effect=[1, 3]):
+            game.execute(self.room, 'host', {'action': 'roll'})
+        self.assertTrue(host['jailed'])
+        moving = game.public_room(self.room)
+        self.assertEqual(moving['phase'], 'moving')
+        self.assertFalse(moving['players'][0]['jailed'])
+        self.assertEqual(moving['rentQuotes']['1'], 20)
+
+        game.tick_room(self.room, self.room['_revealAt'])
+        revealed = game.public_room(self.room)
+        self.assertTrue(revealed['players'][0]['jailed'])
+        self.assertEqual(revealed['rentQuotes']['1'], 0)
+
+    def test_buildings_block_new_mortgages_but_allow_redeeming_an_existing_deed(self):
+        game.execute(self.room, 'host', {'action': 'start'})
+        host = self.room['players'][0]
+        self.room.update(owned={'1': 'host', '3': 'host'}, buildings={'1': 1})
+        with self.assertRaisesRegex(ValueError, 'Sell every building'):
+            game.execute(self.room, 'host', {'action': 'mortgage', 'space': 3})
+        self.assertEqual(host['cash'], 15000)
+        self.assertEqual(self.room['mortgaged'], [])
+
+        # Older saved rooms can contain a mortgage alongside development.
+        self.room['mortgaged'] = [3]
+        game.execute(self.room, 'host', {'action': 'unmortgage', 'space': 3})
+        self.assertEqual(self.room['mortgaged'], [])
+        self.assertEqual(host['cash'], 14670)
+        self.assertEqual(game.public_room(self.room)['rentQuotes']['3'], 40)
+
     def test_build_limit_applies_per_color_set_until_the_next_turn(self):
         game.execute(self.room, 'host', {'action': 'start'})
         self.room['owned'] = {str(space): 'host' for space in (1, 3, 6, 8, 9)}
@@ -437,11 +471,13 @@ class SessionFeatures(unittest.TestCase):
         paused_at = now - 60
         self.room['_clockPausedAt'] = paused_at
         self.room['auction']['deadline'] = paused_at + 2
+        self.room['auction'].pop('id')
 
         async def restart():
             async with game.lifespan(game.app):
                 self.assertEqual(self.room['auction']['deadline'], paused_at + 2)
                 self.assertEqual(self.room['_clockPausedAt'], paused_at)
+                self.assertTrue(self.room['auction']['id'])
 
         asyncio.run(restart())
         with patch.object(game.time, 'time', return_value=now):
@@ -450,6 +486,7 @@ class SessionFeatures(unittest.TestCase):
                 auction = host.receive_json()['room']['auction']
                 self.assertEqual(auction['deadline'], now + 2)
                 self.assertEqual(auction['highBidder'], 'guest')
+                self.assertEqual(auction['id'], self.room['auction']['id'])
 
     def add_third_player(self):
         response = self.client.post(f'/api/rooms/{self.code}/join', json={
@@ -681,6 +718,29 @@ class SessionFeatures(unittest.TestCase):
         self.assertEqual(self.room['owned'], {'3': 'guest'})
         self.assertEqual(self.room['phase'], 'roll')
         self.assertEqual(self.room['turn'], 2)
+
+    def test_delayed_bid_and_pass_do_not_apply_to_next_bank_auction(self):
+        self.add_third_player()
+        game.execute(self.room, 'host', {'action': 'start'})
+        self.room['owned'] = {'1': 'third', '3': 'third'}
+        game.execute(self.room, 'third', {'action': 'quit_game'})
+        first = self.room['auction']
+        game.execute(self.room, 'guest', {'action': 'bid', 'auctionId': first['id'], 'amount': 600})
+        game.execute(self.room, 'host', {'action': 'pass_bid', 'auctionId': first['id']})
+        second = self.room['auction']
+        self.assertEqual(second['space'], 3)
+        self.assertNotEqual(second['id'], first['id'])
+
+        for packet in ({'action': 'bid', 'amount': 600}, {'action': 'pass_bid'}):
+            with self.assertRaisesRegex(ValueError, 'That auction has ended'):
+                game.execute(self.room, 'host', {**packet, 'auctionId': first['id']})
+        self.assertEqual(second['highBid'], 0)
+        self.assertIn('host', second['bidders'])
+
+        game.execute(self.room, 'host', {'action': 'bid', 'auctionId': second['id'], 'amount': 600})
+        game.execute(self.room, 'guest', {'action': 'pass_bid', 'auctionId': second['id']})
+        self.assertEqual(self.room['owned'], {'1': 'guest', '3': 'host'})
+        self.assertEqual([p['cash'] for p in self.room['players'][:2]], [14400, 14400])
 
     def test_disconnect_is_per_player_and_same_account_can_reconnect(self):
         with self.client.websocket_connect(f'/ws/{self.code}') as host:

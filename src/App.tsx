@@ -1413,15 +1413,15 @@ function App() {
                 <div className={`board-center ${auction || (debt && debtor) ? "board-center-panel" : ""}`}>
                   {auction ? (
                     <AuctionPanel
-                      key={auction.space}
+                      key={auction.id ?? auction.space}
                       auction={auction}
                       space={board[auction.space]}
                       theme={theme.id}
                       players={room.players}
                       player={currentPlayer}
                       connected={connected}
-                      onBid={(amount) => send("bid", { amount })}
-                      onPass={() => send("pass_bid")}
+                      onBid={(amount) => send("bid", { auctionId: auction.id, amount })}
+                      onPass={() => send("pass_bid", { auctionId: auction.id })}
                     />
                   ) : debt && debtor ? (
                     <DebtPanel
