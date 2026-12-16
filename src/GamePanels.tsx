@@ -509,6 +509,10 @@ export function DeedCard({
     ["Redeem", Math.floor(price / 2) + Math.floor(price / 200) * 10],
   ];
   if (space.buildCost) costs.push(["Build cost", space.buildCost]);
+  const groupHasBuildings = !!space.group && !!room.board?.some((candidate, position) =>
+    candidate.group === space.group && Number(room.buildings?.[String(position)] || 0) > 0,
+  );
+  const canMortgage = level === 0 && !groupHasBuildings;
   const canManage = connected && owner?.id === selfId && room.currentPlayerId === selfId &&
     (["roll", "end"].includes(room.phase) || (room.phase === "debt" && room.debt?.payerId === selfId));
 
@@ -570,7 +574,7 @@ export function DeedCard({
                     <button className="secondary-action" disabled={!level} onClick={() => onAction("sell_building")}>Sell building</button>
                   </>
                 )}
-                <button className="secondary-action" disabled={level > 0} onClick={() => onAction(mortgaged ? "unmortgage" : "mortgage")}>
+                <button className="secondary-action" disabled={mortgaged ? false : !canMortgage} onClick={() => onAction(mortgaged ? "unmortgage" : "mortgage")}>
                   {mortgaged ? "Redeem deed" : "Mortgage"}
                 </button>
                 <button className="secondary-action" disabled={!!room.pendingTrade} onClick={onTrade}>Make a trade</button>
