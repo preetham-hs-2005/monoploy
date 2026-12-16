@@ -7,6 +7,7 @@ import { DEFAULT_STARTING_CASH, GO_SALARY, JAIL_BAIL, money } from "./economy";
 import {
   Modal,
   AuctionPanel,
+  DebtPanel,
   DeedCard,
   Rules,
   Portfolio,
@@ -699,6 +700,10 @@ function App() {
             !room.pendingTrade
           }
           onTrade={() => openTrade(portfolioId === playerId ? "" : portfolioId)}
+          onSelectProperty={portfolioId === playerId ? (index) => {
+            setPortfolioId(null);
+            setSelectedSpace(index);
+          } : undefined}
         />
       )}{" "}
       {selectedSpace !== null && room?.board?.[selectedSpace] && (
@@ -1249,6 +1254,8 @@ function App() {
     setQuitMode(mode);
   };
   const auction = room.phase === "auction" && !moving ? room.auction : null;
+  const debt = room.phase === "debt" && !moving ? room.debt : null;
+  const debtor = debt && room.players.find((player) => player.id === debt.payerId);
   const canAffordProperty = (currentPlayer?.cash ?? 0) >= (purchaseDeed?.price ?? 0);
   const activeName = active?.name || "The active player";
   const drawnCard = room.phase === "card" && !moving ? room.pendingCard : null;
@@ -1403,7 +1410,7 @@ function App() {
             <div className="board-wrap" style={{ width: `${zoom * 100}%` }}>
               <div className={`board ${purchase ? "is-celebrating" : ""}`} data-board={theme.id}
                 style={{ "--end-track": `${END_TRACK}fr` } as React.CSSProperties}>
-                <div className={`board-center ${auction ? "auction-center" : ""}`}>
+                <div className={`board-center ${auction || (debt && debtor) ? "board-center-panel" : ""}`}>
                   {auction ? (
                     <AuctionPanel
                       key={auction.space}
@@ -1415,6 +1422,22 @@ function App() {
                       connected={connected}
                       onBid={(amount) => send("bid", { amount })}
                       onPass={() => send("pass_bid")}
+                    />
+                  ) : debt && debtor ? (
+                    <DebtPanel
+                      key={`${debt.payerId}:${debt.creditorId}:${debt.amount}:${debt.reason}`}
+                      debt={debt}
+                      payer={debtor}
+                      creditor={room.players.find((player) => player.id === debt.creditorId)}
+                      isPayer={!spectating && debt.payerId === playerId}
+                      connected={connected}
+                      canManageProperties={Object.values(room.owned ?? {}).includes(playerId)}
+                      tradeOpen={!!room.pendingTrade}
+                      error={error}
+                      onManageProperties={() => setPortfolioId(playerId)}
+                      onTrade={() => room.pendingTrade ? setDealsOpen(true) : openTrade()}
+                      onSettle={() => send("settle_debt")}
+                      onBankruptcy={() => send("declare_bankruptcy")}
                     />
                   ) : (
                     <div className="edition-console">
@@ -1551,7 +1574,7 @@ function App() {
               <button onClick={() => void joinRoom(room.code)}>{spectating ? "Reconnect" : "Rejoin table"}</button>
             </div>
           )}
-          {error && connected && (
+          {error && connected && debt?.payerId !== playerId && (
             <div className="error-banner" role="alert">
               {error}
             </div>
@@ -1567,7 +1590,7 @@ function App() {
               </div>
             </div>
           )}
-          {!auction && !spectating && room.phase !== "done" && <div className="action-panel">
+          {!auction && !debt && !spectating && room.phase !== "done" && <div className="action-panel">
             <div className="action-heading">
               <span className="section-kicker">YOUR MOVE</span>
               <span className="turn-status">
@@ -1580,25 +1603,6 @@ function App() {
                 <div>🎲</div>
                 <h2>{rolling ? "Rolling the dice…" : "On the move…"}</h2>
                 <p>The landing is revealed when the pawn reaches its space.</p>
-              </div>
-            ) : room.phase === "debt" &&
-              room.debt?.payerId === playerId ? (
-              <div className="trade-response">
-                <span className="section-kicker">OUTSTANDING DEBT</span>
-                <h2>You owe ${room.debt.amount}.</h2>
-                <p>
-                  {room.debt.reason}. Sell buildings or mortgage properties to
-                  raise cash, then settle this amount.
-                </p>
-                <button
-                  disabled={currentPlayer!.cash < room.debt.amount}
-                  onClick={() => send("settle_debt")}
-                >
-                  SETTLE DEBT
-                </button>
-                <button onClick={() => send("declare_bankruptcy")}>
-                  DECLARE BANKRUPTCY
-                </button>
               </div>
             ) : room.phase === "buy" && room.currentPlayerId === playerId ? (
               <>
@@ -1641,14 +1645,6 @@ function App() {
                 )}
                 {room.phase === "buy" && <h2>{activeName} is considering {purchaseDeed?.name || "a property"}.</h2>}
                 {room.phase === "card" && <h2>{activeName} is reading a card.</h2>}
-                {room.phase === "debt" && (
-                  <>
-                    <h2>{activeName} has a payment to resolve.</h2>
-                    {room.debt?.reconnectDeadline != null && (
-                      <p>Waiting for them to reconnect. The game continues in <TurnCountdown deadline={room.debt.reconnectDeadline} />.</p>
-                    )}
-                  </>
-                )}
                 {room.phase === "end" && <h2>Finishing the turn…</h2>}
               </div>
             )}

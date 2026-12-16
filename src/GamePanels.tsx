@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AUCTION_BID_INCREMENT, GO_SALARY, JAIL_BAIL, money as cashLabel } from "./economy";
 import { GROUP_COLORS } from "./types";
-import type { Player, Room, ThemeId, Trade, TradeAction } from "./types";
+import type { Debt, Player, Room, ThemeId, Trade, TradeAction } from "./types";
 import { displayPlayerColor } from "./motion";
 import { CircuitOutline } from "./CircuitOutline";
 import { CompanyLogo } from "./CompanyLogo";
@@ -159,12 +160,14 @@ export function Portfolio({
   onClose,
   onTrade,
   canTrade,
+  onSelectProperty,
 }: {
   canTrade: boolean;
   player: Player;
   room: Room;
   onClose: () => void;
   onTrade: () => void;
+  onSelectProperty?: (index: number) => void;
 }) {
   const indices = Object.keys(room.owned || {})
     .map(Number)
@@ -197,17 +200,16 @@ export function Portfolio({
         {player.bankrupt && !player.quit ? " · Bankrupt" : ""}
       </p>
       {!indices.length && <p className="empty-note">No properties yet.</p>}
+      {indices.length > 0 && onSelectProperty && room.debt?.payerId === player.id && room.phase === "debt" && (
+        <p className="muted">Choose a deed to mortgage it or sell its buildings.</p>
+      )}
       <div className="portfolio-properties">
         {indices.map((i) => {
           const s = room.board![i],
             level = room.buildings?.[String(i)] || 0;
-          return (
-            <div
-              key={i}
-              style={{
-                borderLeftColor: GROUP_COLORS[s.group || ""] || "#8c9eab",
-              }}
-            >
+          const style = { borderLeftColor: GROUP_COLORS[s.group || ""] || "#8c9eab" };
+          const details = (
+            <>
               <b>{s.name}</b>
               <span>{cashLabel(s.price ?? 0)}</span>
               <small>
@@ -219,12 +221,15 @@ export function Portfolio({
                       ? `${level} houses`
                       : "Undeveloped"}
               </small>
-            </div>
+            </>
           );
+          return onSelectProperty
+            ? <button type="button" key={i} style={style} onClick={() => onSelectProperty(i)}>{details}</button>
+            : <div key={i} style={style}>{details}</div>;
         })}
       </div>
       <button className="primary-button" disabled={!canTrade} onClick={onTrade}>
-        Make a trade with {player.name} →
+        {onSelectProperty ? "Make a trade" : `Make a trade with ${player.name}`} →
       </button>
     </Modal>
   );
@@ -590,6 +595,91 @@ export function DeedCard({
         </div>
       )}
     </Modal>
+  );
+}
+
+export function DebtPanel({
+  debt, payer, creditor, isPayer, connected, canManageProperties, tradeOpen, error,
+  onManageProperties, onTrade, onSettle, onBankruptcy,
+}: {
+  debt: Debt;
+  payer: Player;
+  creditor?: Player;
+  isPayer: boolean;
+  connected: boolean;
+  canManageProperties: boolean;
+  tradeOpen: boolean;
+  error: string;
+  onManageProperties: () => void;
+  onTrade: () => void;
+  onSettle: () => void;
+  onBankruptcy: () => void;
+}) {
+  const [confirmBankruptcy, setConfirmBankruptcy] = useState(false);
+  const shortfall = Math.max(0, debt.amount - payer.cash);
+  const canSettle = shortfall === 0;
+  const payee = creditor?.name ?? "the Bank";
+  const reason = debt.reason.startsWith("in rent to ") ? "Rent" : debt.reason.replace(/^for /, "");
+  const now = useDeadlineClock(debt.reconnectDeadline);
+  const reconnectSeconds = debt.reconnectDeadline == null
+    ? null
+    : Math.max(0, Math.ceil(debt.reconnectDeadline - now / 1000));
+
+  return (
+    <section className="debt-panel" aria-labelledby="debt-heading" data-ready={canSettle}>
+      <header className="debt-header">
+        <h2 id="debt-heading">{isPayer ? "Resolve debt" : `${payer.name} is resolving debt`}</h2>
+        <p>{isPayer ? `You owe ${payee}` : `Payment to ${payee}`} · {reason}</p>
+      </header>
+      <dl className="debt-amounts" aria-live={isPayer ? "polite" : "off"}>
+        <div><dt>Amount owed</dt><dd>{cashLabel(debt.amount)}</dd></div>
+        <div><dt>Cash available</dt><dd>{cashLabel(payer.cash)}</dd></div>
+        <div className="debt-shortfall"><dt>Cash needed</dt><dd>{cashLabel(shortfall)}</dd></div>
+      </dl>
+      {isPayer ? (
+        <>
+          <p className="debt-status">
+            {!connected ? "Reconnect to resolve this payment."
+              : canSettle ? "You have enough cash to pay."
+              : `Raise ${cashLabel(shortfall)} by mortgaging a deed, selling buildings, or trading.`}
+          </p>
+          {error && connected && <p className="error-banner" role="alert">{error}</p>}
+          <div className="debt-actions">
+            <button type="button" className="debt-settle" disabled={!connected || !canSettle} onClick={onSettle}>
+              Settle debt · {cashLabel(debt.amount)}
+            </button>
+            <div className="debt-funding">
+              <button type="button" className="debt-assets" disabled={!connected || !canManageProperties} onClick={onManageProperties}>
+                Manage properties
+              </button>
+              <button type="button" disabled={!connected} onClick={onTrade}>
+                {tradeOpen ? "View trade" : "Trade for cash"}
+              </button>
+            </div>
+            <button type="button" className="debt-bankruptcy" disabled={!connected} onClick={() => setConfirmBankruptcy(true)}>
+              Declare bankruptcy
+            </button>
+          </div>
+          {confirmBankruptcy && createPortal(
+            <Modal title="Declare bankruptcy?" onClose={() => setConfirmBankruptcy(false)} className="quit-dialog">
+              <p>Your remaining assets go to {payee}. You’ll be out of the match.</p>
+              <div className="modal-actions">
+                <button type="button" className="secondary-action" onClick={() => setConfirmBankruptcy(false)}>Keep playing</button>
+                <button type="button" className="quit-confirm-button" disabled={!connected} onClick={() => {
+                  setConfirmBankruptcy(false);
+                  onBankruptcy();
+                }}>Confirm bankruptcy</button>
+              </div>
+            </Modal>, document.body,
+          )}
+        </>
+      ) : (
+        <p className="debt-status">
+          {reconnectSeconds === null ? `Waiting for ${payer.name} to resolve the payment.`
+            : `Waiting for ${payer.name} to reconnect · ${reconnectSeconds}s`}
+        </p>
+      )}
+    </section>
   );
 }
 

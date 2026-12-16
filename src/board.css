@@ -553,9 +553,119 @@
 .board .go-tile.active-tile {
   box-shadow: inset 0 0 0 2px var(--go-accent);
 }
-.board-center.auction-center {
+.board-center.board-center-panel {
   padding: 0;
   border: 0;
+}
+.debt-panel {
+  --debt-warn: #9b470c;
+  --debt-ready: #006347;
+  --debt-glow: #4ee0ae;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: clamp(6px, 1.55cqw, 18px);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(9px, 3cqw, 32px);
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--debt-warn) 13%, var(--surface)), var(--surface) 67%);
+  text-align: left;
+  overscroll-behavior: contain;
+}
+html[data-theme="dark"] .debt-panel {
+  --debt-warn: #ffbe83;
+  --debt-ready: #07654b;
+  --debt-glow: #55e6b9;
+}
+.debt-header h2 {
+  margin: 0 0 3px;
+  font: 700 clamp(17px, 4.8cqw, 44px)/1.05 "Space Grotesk", sans-serif;
+  overflow-wrap: anywhere;
+}
+.debt-header p,
+.debt-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(11px, 2.25cqw, 16px);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.debt-amounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(3px, .9cqw, 10px);
+  margin: 0;
+}
+.debt-amounts div {
+  min-width: 0;
+  padding: clamp(4px, 1.2cqw, 13px);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-alt);
+}
+.debt-amounts dt {
+  margin-bottom: 3px;
+  font-size: clamp(9px, 1.9cqw, 13px);
+  color: var(--muted);
+}
+.debt-amounts dd {
+  margin: 0;
+  font: 700 clamp(11px, 3.6cqw, 30px)/1.2 "Space Grotesk", sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.debt-panel[data-ready="false"] .debt-shortfall {
+  color: var(--debt-warn);
+  border-color: color-mix(in srgb, var(--debt-warn) 55%, var(--line));
+  background: color-mix(in srgb, var(--debt-warn) 9%, var(--surface-alt));
+}
+.debt-actions, .debt-funding {
+  display: grid;
+  gap: clamp(4px, 1cqw, 10px);
+}
+.debt-funding {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.debt-actions button {
+  min-height: clamp(28px, 7cqw, 48px);
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-size: clamp(10px, 2.1cqw, 15px);
+  font-weight: 700;
+}
+.debt-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.debt-actions .debt-settle:not(:disabled) {
+  border-color: var(--debt-ready);
+  background: var(--debt-ready);
+  color: white;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--debt-glow) 55%, transparent);
+}
+.debt-panel[data-ready="false"] .debt-assets:not(:disabled) {
+  border-color: var(--debt-warn);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--debt-warn) 24%, transparent);
+}
+.debt-actions button:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+.debt-actions .debt-bankruptcy {
+  justify-self: start;
+  min-height: 24px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+}
+.debt-actions button:disabled {
+  opacity: .55;
 }
 .auction-panel {
   display: grid;

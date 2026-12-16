@@ -198,7 +198,7 @@ html[data-theme] .board[data-board="f1"] {
     repeating-linear-gradient(#dfd9cc 0 13px, #d75445 13px 26px) left / 3px 100% no-repeat,
     repeating-linear-gradient(#dfd9cc 0 13px, #d75445 13px 26px) right / 3px 100% no-repeat;
 }
-html[data-theme] .board[data-board] .board-center:not(.auction-center) {
+html[data-theme] .board[data-board] .board-center:not(.board-center-panel) {
   overflow: hidden;
   isolation: isolate;
   padding: 0;
@@ -208,8 +208,8 @@ html[data-theme] .board[data-board] .board-center:not(.auction-center) {
   background-size: cover;
   box-shadow: inset 0 0 0 1px #0005, inset 0 0 24px #0004;
 }
-.board[data-board] .board-center:not(.auction-center)::before,
-.board[data-board] .board-center:not(.auction-center)::after {
+.board[data-board] .board-center:not(.board-center-panel)::before,
+.board[data-board] .board-center:not(.board-center-panel)::after {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -232,7 +232,7 @@ html[data-theme="dark"] .board[data-board="companies"] {
   --exchange-down: #f07b82;
   --exchange-rule: #91d8b337;
 }
-.board[data-board="companies"] .board-center:not(.auction-center)::before {
+.board[data-board="companies"] .board-center:not(.board-center-panel)::before {
   inset: 0;
   background:
     repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), var(--exchange-rule) calc(12.5% - 1px) 12.5%),
@@ -261,10 +261,10 @@ html[data-theme="dark"] .board[data-board="f1"] {
   --map-foreground: #241e16;
   --map-label: #6c4f26;
 }
-html[data-theme] .board[data-board="places"] .board-center:not(.auction-center) {
+html[data-theme] .board[data-board="places"] .board-center:not(.board-center-panel) {
   box-shadow: inset 0 0 0 1px var(--map-line);
 }
-.board[data-board="places"] .board-center:not(.auction-center)::before {
+.board[data-board="places"] .board-center:not(.board-center-panel)::before {
   inset: 3%;
   border: 1px solid var(--map-line);
   background:
@@ -273,7 +273,7 @@ html[data-theme] .board[data-board="places"] .board-center:not(.auction-center) 
   background-clip: content-box;
   padding: 7% 2%;
 }
-.board[data-board="places"] .board-center:not(.auction-center)::after {
+.board[data-board="places"] .board-center:not(.board-center-panel)::after {
   inset: 3% 4% 18%;
   background: var(--map-gold);
   mask: url("./board-materials/world-land.svg") center / contain no-repeat;
@@ -404,7 +404,7 @@ html[data-theme] .board[data-board="f1"] .center-title span { color: var(--grid-
   object-fit: cover;
   pointer-events: none;
 }
-.board[data-board="f1"] .board-center:not(.auction-center)::before {
+.board[data-board="f1"] .board-center:not(.board-center-panel)::before {
   --kerb-depth: clamp(3px, .84cqw, 8px);
   --kerb-segment: clamp(8px, 2.7cqw, 24px);
   --kerb-red: #b94336;
@@ -420,7 +420,7 @@ html[data-theme] .board[data-board="f1"] .center-title span { color: var(--grid-
   box-shadow: inset 0 0 0 1px #fff4, inset 0 0 0 calc(var(--kerb-depth) + 2px) #17161660,
     inset 0 0 14px #0005;
 }
-html[data-theme="dark"] .board[data-board="f1"] .board-center:not(.auction-center)::before {
+html[data-theme="dark"] .board[data-board="f1"] .board-center:not(.board-center-panel)::before {
   --kerb-red: #81342d;
   --kerb-white: #a69e91;
 }

@@ -680,7 +680,7 @@ html[data-theme="dark"] {
   gap: 8px;
   margin: 20px 0;
 }
-.portfolio-properties > div {
+.portfolio-properties > :is(div, button) {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 6px;
@@ -689,6 +689,11 @@ html[data-theme="dark"] {
   border-left: 6px solid;
   border-radius: 7px;
   background: var(--surface-alt);
+  color: var(--ink);
+  text-align: left;
+}
+.portfolio-properties > button:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-alt));
 }
 .portfolio-properties b,
 .portfolio-properties span {
