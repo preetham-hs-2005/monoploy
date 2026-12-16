@@ -492,6 +492,8 @@ export function DeedCard({
   const level = room.buildings?.[String(index)] || 0;
   const setBuiltThisTurn = room.builtGroupsThisTurn?.includes(space.group ?? "");
   const mortgaged = room.mortgaged?.includes(index);
+  const mortgageBlockedByBuildings = !mortgaged && !!space.group &&
+    room.board?.some((deed, i) => deed.group === space.group && (room.buildings?.[String(i)] ?? 0) > 0);
   const color = GROUP_COLORS[space.group || ""] || space.color || "#818ba8";
   const label = space.group?.replace("-", " ") || (space.type === "railroad" ? "Transit" : "Utility");
   const price = space.price ?? 0;
@@ -575,6 +577,9 @@ export function DeedCard({
               {costs.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{cashLabel(value)}</dd></div>)}
             </dl>
             {serverError && <p className="error-banner" role="alert">{serverError}</p>}
+            {canManage && mortgageBlockedByBuildings && (
+              <p className="muted">Sell all buildings in this color set before mortgaging.</p>
+            )}
             {canManage && (
               <div className="deed-actions">
                 {space.type === "company" && (
@@ -585,7 +590,7 @@ export function DeedCard({
                     <button className="secondary-action" disabled={!level} onClick={() => onAction("sell_building")}>Sell building</button>
                   </>
                 )}
-                <button className="secondary-action" disabled={level > 0} onClick={() => onAction(mortgaged ? "unmortgage" : "mortgage")}>
+                <button className="secondary-action" disabled={mortgageBlockedByBuildings} onClick={() => onAction(mortgaged ? "unmortgage" : "mortgage")}>
                   {mortgaged ? "Redeem deed" : "Mortgage"}
                 </button>
                 <button className="secondary-action" disabled={!!room.pendingTrade} onClick={onTrade}>Make a trade</button>

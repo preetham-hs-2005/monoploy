@@ -498,7 +498,8 @@ class SessionFeatures(unittest.TestCase):
     def test_lobby_host_can_remove_a_connected_player_and_open_the_seat(self):
         headers = {'Authorization': 'Bearer account-b'}
         self.assertEqual(self.client.post(f'/api/rooms/{self.code}/join', json=self.guest, headers=headers).status_code, 200)
-        with self.client.websocket_connect(f'/ws/{self.code}') as host:
+        # Share one event loop for both sockets, as they would on the live server.
+        with self.client, self.client.websocket_connect(f'/ws/{self.code}') as host:
             host.send_json({'type': 'authenticate', 'playerId': 'host', 'idToken': 'account-a'})
             host.receive_json()
             with self.client.websocket_connect(f'/ws/{self.code}') as guest:
