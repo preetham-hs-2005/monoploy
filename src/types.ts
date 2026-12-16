@@ -126,6 +126,7 @@ export type Room = {
   dice?: number[] | null;
   lastAction?: string;
   auction?: {
+    id?: string;
     space: number;
     highBid: number;
     highBidder: string | null;

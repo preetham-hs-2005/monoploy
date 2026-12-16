@@ -498,8 +498,10 @@ export function DeedCard({
   const level = room.buildings?.[String(index)] || 0;
   const setBuiltThisTurn = room.builtGroupsThisTurn?.includes(space.group ?? "");
   const mortgaged = room.mortgaged?.includes(index);
-  const mortgageBlockedByBuildings = !mortgaged && !!space.group &&
-    room.board?.some((deed, i) => deed.group === space.group && (room.buildings?.[String(i)] ?? 0) > 0);
+  const groupHasBuildings = !!space.group && !!room.board?.some(
+    (deed, i) => deed.group === space.group && (room.buildings?.[String(i)] ?? 0) > 0,
+  );
+  const mortgageBlockedByBuildings = !mortgaged && (level > 0 || groupHasBuildings);
   const color = GROUP_COLORS[space.group || ""] || space.color || "#818ba8";
   const label = space.group?.replace("-", " ") || (space.type === "railroad" ? "Transit" : "Utility");
   const price = space.price ?? 0;
